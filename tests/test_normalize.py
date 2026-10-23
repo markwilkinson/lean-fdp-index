@@ -70,3 +70,68 @@ def test_never_mutates_a_second_graph_object_passed_in(load_backup_graph):
     normalize.inject_has_part(graph)
 
     assert len(graph) >= before
+
+
+def test_inject_dcat_resource_type_adds_for_core_types_only():
+    g = _catalog_graph()  # Catalog + a non-core Biobank
+
+    added = normalize.inject_dcat_resource_type(g)
+
+    assert added == 1
+    assert (CATALOG, RDF.type, DCAT.Resource) in g
+    assert (BIOBANK, RDF.type, DCAT.Resource) not in g  # non-core, deliberately out of scope
+
+
+def test_inject_dcat_resource_type_skips_blank_nodes():
+    g = rdflib.Graph()
+    bnode_agent = rdflib.BNode()
+    g.add((bnode_agent, RDF.type, rdflib.Namespace("http://xmlns.com/foaf/0.1/").Agent))
+    g.add((CATALOG, RDF.type, DCAT.Catalog))
+    g.add((CATALOG, rdflib.Namespace("http://www.w3.org/ns/dcat#").contactPoint, bnode_agent))
+
+    added = normalize.inject_dcat_resource_type(g)
+
+    assert added == 1
+    assert (CATALOG, RDF.type, DCAT.Resource) in g
+    assert (bnode_agent, RDF.type, DCAT.Resource) not in g
+
+
+def test_inject_dcat_resource_type_is_idempotent():
+    g = _catalog_graph()
+
+    normalize.inject_dcat_resource_type(g)
+    second_pass = normalize.inject_dcat_resource_type(g)
+
+    assert second_pass == 0
+
+
+def test_inject_vp_discoverable_defaults_core_types_to_discoverable():
+    g = _catalog_graph()
+
+    added = normalize.inject_vp_discoverable(g)
+
+    assert added == 1
+    assert (CATALOG, normalize.VP_CONNECTION, normalize.VP_DISCOVERABLE) in g
+
+
+def test_inject_vp_discoverable_ignores_deprecated_invisible_marker():
+    # ejprd:VPInvisible is deprecated - registering with this Index is itself the opt-in,
+    # so VPDiscoverable is added unconditionally even if a stale VPInvisible triple exists.
+    g = _catalog_graph()
+    VP_INVISIBLE = rdflib.Namespace("https://w3id.org/ejp-rd/vocabulary#").VPInvisible
+    g.add((CATALOG, normalize.VP_CONNECTION, VP_INVISIBLE))
+
+    added = normalize.inject_vp_discoverable(g)
+
+    assert added == 1
+    assert (CATALOG, normalize.VP_CONNECTION, normalize.VP_DISCOVERABLE) in g
+    assert (CATALOG, normalize.VP_CONNECTION, VP_INVISIBLE) in g  # stale triple untouched, just ignored
+
+
+def test_inject_vp_discoverable_is_idempotent():
+    g = _catalog_graph()
+
+    normalize.inject_vp_discoverable(g)
+    second_pass = normalize.inject_vp_discoverable(g)
+
+    assert second_pass == 0

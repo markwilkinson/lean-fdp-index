@@ -121,7 +121,68 @@ tunable later; the daily cron interval is equally adjustable with no architectur
 This is the literal replacement for "the record pings the Index": the Index now checks for
 existence itself, pull-based, and prunes itself autonomously.
 
-### 9. Implementation language: Python, not Ruby
+### 9. Portal-discoverability is a first-class QC concern, separate from liveness
+
+Added 2026-10-24, prompted by the real goal of this project: a partner needs to actually *find*
+things in this Index via the ERDERA VP Portal, not just know they're alive. The Portal's own
+production queries (`vp_level1_query.sparql`, `vp_level2_query.sparql` in
+[ERDERA/WP13.3_document_based_fdp](https://github.com/ERDERA/WP13.3_document_based_fdp/tree/master/queries))
+require, as **non-optional, literal triple patterns** (no RDFS/OWL inference):
+
+- Every discoverable resource needs `?resource a dcat:Resource` **explicitly** (even though every
+  `dcat:Catalog`/`Dataset`/`Distribution`/`DataService` already *is* one per the ontology - the
+  query doesn't infer it) and `?resource ejprd:vpConnection ejprd:VPDiscoverable` **explicitly**
+  (not inherited from a parent, not a default).
+- A `dcat:DataService` additionally needs `dcterms:type` as a **required** triple (Level 2 treats
+  it exactly like `dcterms:title` - not `OPTIONAL`). Missing it makes the service invisible
+  regardless of whether its endpoint is alive.
+
+**Empirical check against the 2026-10-23 production-Index backup** (verified three independent
+ways after the user pushed back on how bad the number looked - raw grep with no RDF parser
+involved, checking a second, older `http://purl.org/ejp-rd/vocabulary/` namespace some publishers
+still use instead of the query's actual `https://w3id.org/ejp-rd/vocabulary#`, and cross-checking
+arithmetic against the morning's independent liveness audit): of 121 real `dcat:DataService`
+records, only 3 (2%) are *both* alive and visible to the Portal's own query - liveness and
+Portal-visibility are almost entirely uncorrelated failure modes. Of 54 Catalogs, only 22 (40%)
+satisfy Level 1's requirements.
+
+**Response, split by what we can and can't safely do automatically** (refined through several
+rounds of discussion the same day - the back-and-forth is worth keeping on record since the
+reasoning is non-obvious):
+
+- `dcat:Resource` typing and `vpConnection`/`VPDiscoverable` are both auto-injected into our own
+  copy, unconditionally, for every `dcat:Catalog`/`Dataset`/`Distribution`/`DataService` - same
+  non-interference guarantee as the `dct:hasPart` injection (decision #3). The reasoning differs
+  between the two, though both land on "always inject":
+  - `dcat:Resource` is pure ontology boilerplate - every core-typed resource already *is* one, the
+    query just doesn't infer it. Nothing for a publisher to decide here at all.
+  - `vpConnection`/`VPDiscoverable` looked at first like a genuine publisher choice worth
+    respecting (an earlier draft of this section only emitted a low-severity notice and never
+    injected it, matching "it's fine to not want to be found"). That was wrong: registering a
+    resource with this Index *is* the opt-in - requiring a second, separate flag on top of that is
+    redundant (if you don't want to be seen, don't register), and this is exactly why
+    `FDP-Index-Proxy` already injects the same property for the same reason. `ejprd:VPInvisible` is
+    also deprecated - it's never checked; lack of `VPDiscoverable` alone means invisible, and this
+    Index always provides it, so the deprecated marker is simply ignored if present.
+- `dcterms:title` and `dcterms:type` carry real information only the publisher has, so they are
+  never fabricated - `qc.py` warns instead (accept-with-warning, not reject - consistent with
+  decision #6, and consistent with the existing "a dead nested sub-resource doesn't block the rest
+  of a bundle" precedent). Missing `dcterms:title` on any Catalog/Dataset/Distribution/DataService
+  is a normal warning. A `dcat:DataService` missing `dcterms:type` gets a *stronger*, independent
+  warning with actionable guidance (the known EJP-RD service-type URIs, e.g. the Beacon v2 types) -
+  fired regardless of whether the service is also dead (they're unrelated defects, both worth
+  surfacing), and regardless of whether the service exposes an `endpointURL` or only a
+  `landingPage` (the `DataService2` convention does not exempt it): per the user, "if you offer a
+  data service (even via a landing page) we need to know what the service DOES" - an untyped
+  service isn't really discoverable even if everything else about it is fine.
+- **Deliberately scoped to the 4 core DCAT types only, not yet extended to custom non-core resource
+  types** (`BioBank`, `PatientRegistry`...) - scanning every typed subject for this would also hit
+  auxiliary blank nodes (`vcard:Agent` contact points, `dct:RightsStatement`, SPAR identifiers...)
+  that aren't independently-discoverable resources at all, producing meaningless noise. Extending
+  correctly to custom types (ideally by reusing whatever `dct:hasPart` already linked, after
+  decision #3's injection runs) is a known, flagged gap for a follow-up pass.
+
+### 10. Implementation language: Python, not Ruby
 
 This reverses the user's usual stack choice (Ruby/Sinatra, used in `FDP-Index-Proxy`,
 `FDP-Client-Ruby`, `FTR-Ruby`) specifically for this project. Rationale: this is shared

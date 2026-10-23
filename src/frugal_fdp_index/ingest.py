@@ -35,6 +35,8 @@ def ingest(
         return IngestResult(verdict=report.verdict, report=report)
 
     added = normalize.inject_has_part(graph)
+    added += normalize.inject_dcat_resource_type(graph)
+    added += normalize.inject_vp_discoverable(graph)
 
     turtle = graph.serialize(format="turtle")
     store.put_graph(uri, turtle)

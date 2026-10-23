@@ -7,9 +7,12 @@ TURTLE = """
 @prefix dct: <http://purl.org/dc/terms/> .
 
 <https://example.org/catalog/1> a dcat:Catalog ;
+    dct:title "Test Catalog" ;
     dcat:service <https://example.org/service/1> .
 
 <https://example.org/service/1> a dcat:DataService ;
+    dct:title "Test Service" ;
+    dct:type <https://w3id.org/ejp-rd/vocabulary#VPBeacon2_individuals> ;
     dcat:endpointURL <https://example.org/service/1/endpoint> .
 """
 

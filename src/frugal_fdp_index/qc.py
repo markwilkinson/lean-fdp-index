@@ -6,10 +6,11 @@ import rdflib
 from rdflib.namespace import DCTERMS, RDF
 
 from .fetch import check_url_liveness
-
-DCAT = rdflib.Namespace("http://www.w3.org/ns/dcat#")
+from .vocab import CORE_DCAT_TYPES, DCAT, KNOWN_DATASERVICE_TYPES
 
 UrlChecker = Callable[[str], tuple[bool, str]]
+
+_KNOWN_TYPE_HINT = ", ".join(f"{uri} ({label})" for uri, label in KNOWN_DATASERVICE_TYPES.items())
 
 
 class Verdict(str, Enum):
@@ -26,6 +27,8 @@ class DataServiceCheck:
     checked_url: str | None
     alive: bool
     detail: str
+    has_title: bool = True
+    has_type: bool = True
 
 
 @dataclass
@@ -50,12 +53,24 @@ def find_dataservices(graph: rdflib.Graph) -> list[rdflib.URIRef]:
     return list(graph.subjects(RDF.type, DCAT.DataService))
 
 
+def missing_type_message(ds_iri) -> str:
+    return (
+        f"DataService {ds_iri} has no dcterms:type - this is not acceptable for a "
+        f"DataService regardless of discoverability or liveness (the VP Portal's "
+        f"vp_level2_query.sparql requires it as a non-optional triple pattern). "
+        f"Known EJP-RD service types: {_KNOWN_TYPE_HINT}. If none apply, consult the "
+        f"EJP-RD vocabulary for the correct dcterms:type value."
+    )
+
+
 def classify_dataservice_liveness(
     graph: rdflib.Graph, ds_iri: rdflib.URIRef, url_checker: UrlChecker
 ) -> DataServiceCheck:
     dct_types = [str(o) for o in graph.objects(ds_iri, DCTERMS.type)]
     endpoint_urls = [str(o) for o in graph.objects(ds_iri, DCAT.endpointURL)]
     landing_pages = [str(o) for o in graph.objects(ds_iri, DCAT.landingPage)]
+    has_title = (ds_iri, DCTERMS.title, None) in graph
+    has_type = bool(dct_types)
 
     if endpoint_urls:
         field_, url = "endpointURL", endpoint_urls[0]
@@ -71,8 +86,31 @@ def classify_dataservice_liveness(
 
     return DataServiceCheck(
         iri=str(ds_iri), dct_type=dct_types, checked_field=field_, checked_url=url,
-        alive=alive, detail=detail,
+        alive=alive, detail=detail, has_title=has_title, has_type=has_type,
     )
+
+
+def check_portal_title_warnings(graph: rdflib.Graph) -> list[str]:
+    """Every resource the ERDERA VP Portal's queries can find needs its own dcterms:title -
+    not inherited from a parent, not optional, in either vp_level1_query.sparql or
+    vp_level2_query.sparql. One warning per Catalog/Dataset/Distribution missing it.
+
+    DataService is deliberately excluded here - classify_dataservice_liveness/run_qc already
+    checks its title to avoid double-reporting. Scoped to the 4 core DCAT types for the same
+    reason as normalize.py's injection functions: scanning every typed subject would also
+    flag auxiliary blank nodes (vcard:Agent, dct:RightsStatement...) that aren't
+    independently-discoverable resources at all.
+    """
+    warnings = []
+    checked_types = CORE_DCAT_TYPES - {DCAT.DataService}
+    subjects = {
+        s for s, t in graph.subject_objects(RDF.type)
+        if isinstance(s, rdflib.URIRef) and t in checked_types
+    }
+    for s in subjects:
+        if (s, DCTERMS.title, None) not in graph:
+            warnings.append(f"{s} has no dcterms:title - will be invisible to the VP Portal's discovery queries")
+    return warnings
 
 
 def run_qc(
@@ -96,10 +134,20 @@ def run_qc(
         for ds in find_dataservices(graph)
     ]
     dead = [c for c in ds_checks if not c.alive]
+    missing_type = [c for c in ds_checks if not c.has_type]
+    missing_title = [c for c in ds_checks if not c.has_title]
+
     warnings = [f"DataService {c.iri} is dead: {c.detail}" for c in dead]
+    warnings += [missing_type_message(c.iri) for c in missing_type]
+    warnings += [
+        f"DataService {c.iri} has no dcterms:title - will be invisible to the VP Portal's "
+        "discovery queries"
+        for c in missing_title
+    ]
+    warnings += check_portal_title_warnings(graph)
 
     verdict = Verdict.ACCEPT_WITH_WARNING if warnings else Verdict.ACCEPT
-    reason = "ok" if not warnings else f"{len(dead)} of {len(ds_checks)} DataService(s) dead"
+    reason = "ok" if not warnings else f"{len(warnings)} warning(s) - see warnings list"
 
     return QcReport(
         verdict=verdict, reason=reason, triple_count=len(graph),

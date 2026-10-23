@@ -4,9 +4,12 @@ import pytest
 import rdflib
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-BACKUP_ENTRIES = PROJECT_ROOT / "backup" / "entries"
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
-# Real fixtures from the 2026-10-23 production-Index audit (see ARCHITECTURE.md).
+# Real fixtures from the 2026-10-23 production-Index audit (see ARCHITECTURE.md). Only the
+# specific entries actually used below are copied into tests/fixtures/ and tracked in git -
+# the full audit (backup/, healthy/, dead/, report/) stays local-only (gitignored), since it
+# names specific partner organizations' broken infrastructure.
 EATRIS_UUID = "d822792e-fcb9-47d6-8c65-8481cf471c22"
 EATRIS_CATALOG_URI = "https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e"
 
@@ -24,7 +27,7 @@ MOLGENIS_MALFORMED_DATASERVICE_URI = "https://directory-backend.molgenis.net/api
 
 
 def _load_backup_ttl(uuid: str) -> str:
-    return (BACKUP_ENTRIES / uuid / "data.ttl").read_text()
+    return (FIXTURES_DIR / uuid / "data.ttl").read_text()
 
 
 @pytest.fixture

@@ -1,0 +1,89 @@
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix ldp: <http://www.w3.org/ns/ldp#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<http://fdp.wikipathways.org/catalogs/index.ttl> a ldp:DirectContainer;
+  dcterms:title "WikiPathways Catalogs";
+  ldp:contains <https://fdp.wikipathways.org/catalog/index.ttl>;
+  ldp:hasMemberRelation <https://w3id.org/fdp/fdpo#metadataCatalog>;
+  ldp:membershipResource <https://fdp.wikipathways.org/> .
+
+<https://fdp.wikipathways.org/#accessRights> a dcterms:RightsStatement;
+  dcterms:description "This resource has no access restriction" .
+
+<https://fdp.wikipathways.org/catalog/index.ttl> a dcat:Catalog;
+  dcterms:conformsTo [
+      <http://www.w3.org/2000/01/rdf-schema#label> "Catalog Profile"
+    ], [
+      <http://www.w3.org/2000/01/rdf-schema#label> "Catalog Profile"
+    ], [
+      <http://www.w3.org/2000/01/rdf-schema#label> "Catalog Profile"
+    ];
+  dcterms:isPartOf <http://fdp.wikipathways.org/index.ttl>;
+  dcterms:issued "2023-03-10T07:42:08.000Z"^^xsd:dateTime;
+  dcterms:modified "2026-08-10T13:06:00.000Z"^^xsd:dateTime;
+  dcterms:title "WikiPathways Catalog";
+  <http://www.w3.org/2000/01/rdf-schema#label> "WikiPathways Catalog";
+  dcat:dataset <https://fdp.wikipathways.org/dataset/20260810/index.ttl>;
+  foaf:homePage <https://data.wikipathways.org/>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2023-03-10T07:42:08.000Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2026-08-10T13:06:00.000Z"^^xsd:dateTime .
+
+<https://fdp.wikipathways.org/contact/> <http://www.w3.org/2006/vcard/ns#url> <https://github.com/wikipathways/fdp/issues> .
+
+<https://fdp.wikipathways.org/dataset/20260810/gmt/index.ttl> a dcat:Distribution;
+  dcterms:title "WikiPathways 20260810, GMT files" .
+
+<https://fdp.wikipathways.org/dataset/20260810/gpml/index.ttl> a dcat:Distribution;
+  dcterms:title "WikiPathways 20260810, GPML files" .
+
+<https://fdp.wikipathways.org/dataset/20260810/index.ttl> a dcat:Dataset;
+  dcterms:title "WikiPathways 20260810";
+  dcat:distribution <https://fdp.wikipathways.org/dataset/20260810/gmt/index.ttl>, <https://fdp.wikipathways.org/dataset/20260810/gpml/index.ttl>,
+    <https://fdp.wikipathways.org/dataset/20260810/rdf/index.ttl#gpml>, <https://fdp.wikipathways.org/dataset/20260810/rdf/index.ttl#wp> .
+
+<https://fdp.wikipathways.org/dataset/20260810/rdf/index.ttl#gpml> a dcat:Distribution;
+  dcterms:title "WikiPathways 20260810, GPMLRDF file";
+  dcat:downloadURL <http://data.wikipathways.org/20260810/rdf/wikipathways-20260810-rdf-gpml.zip>;
+  dcat:mediaType "application/zip" .
+
+<https://fdp.wikipathways.org/dataset/20260810/rdf/index.ttl#wp> a dcat:Distribution;
+  dcterms:title "WikiPathways 20260810, WPRDF file";
+  dcat:downloadURL <http://data.wikipathways.org/20260810/rdf/wikipathways-20260810-rdf-wp.zip>;
+  dcat:mediaType "application/zip" .
+
+<https://fdp.wikipathways.org/index.ttl> a dcat:DataService, dcat:Resource, <https://w3id.org/fdp/fdp-o#FairDataPoint>,
+    <https://w3id.org/fdp/fdp-o#MetadataService>;
+  dcterms:accessRights <https://fdp.wikipathways.org/#accessRights>;
+  dcterms:conformsTo [
+      <http://www.w3.org/2000/01/rdf-schema#label> "FAIR Data Point Profile"
+    ], [
+      <http://www.w3.org/2000/01/rdf-schema#label> "FAIR Data Point Profile"
+    ], <https://www.purl.org/fairtools/fdp/schema/0.1/fdpMetadata>;
+  dcterms:description "This FAIR Data Point deployment is used to describe WikiPathways.";
+  dcterms:hasVersion "20260810";
+  dcterms:issued "2023-03-10T07:42:08.000Z"^^xsd:dateTime;
+  dcterms:keyword "biological pathway", "biomarker", "gene", "metabolite", "protein",
+    "rare disease";
+  dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en>;
+  dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/>;
+  dcterms:modified "2026-08-16T06:39:23.078536383Z"^^xsd:dateTime;
+  dcterms:publisher <https://wikipathways.org/>;
+  dcterms:title "WikiPathways FAIR Data Point";
+  <http://www.w3.org/2000/01/rdf-schema#label> "WikiPathways FAIR Data Point";
+  dcat:contactPoint <https://fdp.wikipathways.org/contact/>;
+  dcat:landingPage <https://data.wikipathways.org/20260810/>;
+  dcat:theme <http://vocabularies.wikipathways.org/wp#Pathway>;
+  foaf:logo <https://upload.wikimedia.org/wikipedia/commons/8/83/Wplogo_with_text_500.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataCatalog> <https://fdp.wikipathways.org/catalog/index.ttl>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2023-03-10T07:42:08.000Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2026-08-16T06:39:23.078536383Z"^^xsd:dateTime .
+
+<https://wikipathways.org/> a foaf:Agent;
+  dcterms:title "WikiPathways";
+  foaf:name "WikiPathways";
+  foaf:page <https://www.wikipathways.org/> .

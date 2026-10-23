@@ -1,0 +1,124 @@
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix ldp: <http://www.w3.org/ns/ldp#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<http://45.88.81.224:7070> a dcat:DataService, dcat:Resource, <https://w3id.org/fdp/fdp-o#FAIRDataPoint>,
+    <https://w3id.org/fdp/fdp-o#MetadataService>;
+  dcterms:accessRights <http://45.88.81.224:7070#accessRights>;
+  dcterms:conformsTo <http://45.88.81.224:7070/profile/77aaad6a-0136-4c6e-88b9-07ffccd0ee4c>;
+  dcterms:description "This FAIR Data Point acts as an intermediary layer between the Ensembl VEP Beacon and the EJP-RD's Virtual Platform.";
+  dcterms:hasVersion "1.0";
+  dcterms:keyword "beacon", "ensembl", "vep";
+  dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en>;
+  dcterms:license <http://rdflicense.appspot.com/rdflicense/cc-by-nc-nd3.0>;
+  dcterms:publisher <http://45.88.81.224:7070#publisher>;
+  dcterms:title "VEP FAIR Data Point";
+  <http://semanticscience.org/resource/SIO_000628> <http://45.88.81.224:7070/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <http://45.88.81.224:7070/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.re3data.org/schema/3-0#repositoryIdentifier> <http://45.88.81.224:7070#identifier>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "VEP FAIR Data Point";
+  dcat:contactPoint [ a <http://www.w3.org/2006/vcard/ns#Agent>;
+      <http://www.w3.org/2006/vcard/ns#url> <https://www.ensembl.org/info/about/contact/>
+    ];
+  dcat:endpointDescription <http://rest.ensembl.org/documentation/info/beacon_get>;
+  dcat:endpointURL <http://45.88.81.224:7070>;
+  dcat:theme <https://www.ensembl.org/>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#fdpSoftwareVersion> "FDP:v1.16.2~51911d6";
+  <https://w3id.org/fdp/fdp-o#metadataCatalog> <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <http://45.88.81.224:7070#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-01-19T17:04:51.884846589Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2024-05-15T14:03:03.806487537Z"^^xsd:dateTime .
+
+<http://45.88.81.224:7070#accessRights> a dcterms:RightsStatement;
+  dcterms:description "This resource has no access restriction" .
+
+<http://45.88.81.224:7070#identifier> a <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "http://45.88.81.224:7070" .
+
+<http://45.88.81.224:7070#publisher> a foaf:Agent;
+  foaf:name "Default Publisher" .
+
+<http://45.88.81.224:7070/catalog/> a ldp:DirectContainer;
+  dcterms:title "Catalogs";
+  ldp:contains <http://45.88.81.224:7070/catalog/3c36f1fb-7399-4f59-83ba-302bd8ad71de>,
+    <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d>;
+  ldp:hasMemberRelation <https://w3id.org/fdp/fdp-o#metadataCatalog>;
+  ldp:membershipResource <http://45.88.81.224:7070> .
+
+<http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d> a dcat:Catalog,
+    dcat:Resource;
+  dcterms:accessRights <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d#accessRights>;
+  dcterms:conformsTo <http://45.88.81.224:7070/profile/a0949e72-4466-4d53-8900-9436d1049a4b>;
+  dcterms:description "http://rest.ensembl.org/documentation/info/beacon_get";
+  dcterms:identifier "http://rest.ensembl.org/documentation/info/beacon_get";
+  dcterms:isPartOf <http://45.88.81.224:7070>;
+  dcterms:issued "2024-05-15T14:00:31.847860533Z"^^xsd:dateTime;
+  dcterms:keyword "beacon", "vep";
+  dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en>;
+  dcterms:license <http://rdflicense.appspot.com/rdflicense/cc-by-nc-nd3.0>;
+  dcterms:modified "2024-05-15T14:03:02.955853135Z"^^xsd:dateTime;
+  dcterms:publisher [ a foaf:Agent;
+      foaf:name "Ensembl"
+    ];
+  dcterms:title "Ensembl VEP Beacon REST API";
+  <http://semanticscience.org/resource/SIO_000628> <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "Ensembl VEP Beacon REST API";
+  dcat:contactPoint [ a <http://www.w3.org/2006/vcard/ns#Agent>;
+      <http://www.w3.org/2006/vcard/ns#url> <https://www.ensembl.org/info/about/contact/>
+    ];
+  dcat:theme <http://rest.ensembl.org/documentation/info/beacon_get>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-05-15T14:00:31.847860533Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2024-05-15T14:03:02.955853135Z"^^xsd:dateTime .
+
+<http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d#accessRights>
+  a dcterms:RightsStatement;
+  dcterms:description "Contact the owner/curator of this resource to determine your access rights" .
+
+<http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d#identifier>
+  a <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d" .
+
+<http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<http://45.88.81.224:7070/dataservice2/> a ldp:DirectContainer;
+  dcterms:title "Data Services";
+  ldp:hasMemberRelation <http://www.w3.org/ns.dcat#service>;
+  ldp:membershipResource <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d> .
+
+<http://45.88.81.224:7070/dataset/> a ldp:DirectContainer;
+  dcterms:title "Datasets";
+  ldp:hasMemberRelation dcat:dataset;
+  ldp:membershipResource <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d> .
+
+<http://45.88.81.224:7070/guideline/> a ldp:DirectContainer;
+  dcterms:title "Guidelines";
+  ldp:hasMemberRelation dcterms:hasPart;
+  ldp:membershipResource <http://45.88.81.224:7070/catalog/63bab2d8-a345-4b4a-8a47-86ed500ed17d> .
+
+<http://45.88.81.224:7070/metrics/445c0a70d1e214e545b261559e2842f4> <http://semanticscience.org/resource/SIO_000332>
+    <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<http://45.88.81.224:7070/metrics/5d27e854a9e78eb3f663331cd47cdc13> <http://semanticscience.org/resource/SIO_000332>
+    <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<http://45.88.81.224:7070/profile/77aaad6a-0136-4c6e-88b9-07ffccd0ee4c> <http://www.w3.org/2000/01/rdf-schema#label>
+    "FAIR Data Point Profile" .
+
+<http://45.88.81.224:7070/profile/a0949e72-4466-4d53-8900-9436d1049a4b> <http://www.w3.org/2000/01/rdf-schema#label>
+    "Catalog Profile" .

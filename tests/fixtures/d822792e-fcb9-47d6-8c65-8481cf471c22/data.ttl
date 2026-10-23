@@ -1,0 +1,354 @@
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix ldp: <http://www.w3.org/ns/ldp#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+[] a foaf:Agent;
+  foaf:logo <https://imt.ejprarediseases.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  foaf:name "EJP RD Innovation Management Toolbox" .
+
+[] a <http://www.w3.org/2006/vcard/ns#Agent>;
+  <http://www.w3.org/2006/vcard/ns#url> <https://imt.ejprarediseases.org> .
+
+<https://fdp.eatris.eu> a dcat:DataService, dcat:Resource, <https://w3id.org/fdp/fdp-o#FAIRDataPoint>,
+    <https://w3id.org/fdp/fdp-o#MetadataService>;
+  dcterms:accessRights <https://fdp.eatris.eu#accessRights>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/77aaad6a-0136-4c6e-88b9-07ffccd0ee4c>;
+  dcterms:description "The Innovation Management Toolbox (IMT) is a reference library of resources in rare disease translational medicine. It is free to use and has been designed to provide investigators with self-help resources specific to their needs. Each resource is curated to improve searchability and the database is actively maintained.";
+  dcterms:hasVersion "1.0";
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en>;
+  dcterms:license <http://rdflicense.appspot.com/rdflicense/cc-by-nc-nd3.0>;
+  dcterms:publisher <https://fdp.eatris.eu#publisher>;
+  dcterms:title "EJP RD Innovation Management Toolbox";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.re3data.org/schema/3-0#repositoryIdentifier> <https://fdp.eatris.eu#identifier>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "EJP RD Innovation Management Toolbox";
+  dcat:contactPoint [ a <http://www.w3.org/2006/vcard/ns#Agent>;
+      <http://www.w3.org/2006/vcard/ns#url> <https://imt.ejprarediseases.org>
+    ];
+  dcat:endpointURL <https://fdp.eatris.eu>;
+  dcat:landingPage <https://imt.ejprarediseases.org/about/>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.0";
+  foaf:logo <https://imt.ejprarediseases.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#fdpSoftwareVersion> "FDP:v1.16.2~51911d6";
+  <https://w3id.org/fdp/fdp-o#metadataCatalog> <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T15:30:25.159245855Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:38:56.004473916Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#startDate> "2024-07-10T22:00:00Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu#accessRights> a dcterms:RightsStatement;
+  dcterms:description "This resource has no access restriction" .
+
+<https://fdp.eatris.eu#identifier> a <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu" .
+
+<https://fdp.eatris.eu#publisher> a foaf:Agent;
+  foaf:logo <https://imt.ejprarediseases.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  foaf:name "EJP RD Innovation Management Toolbox" .
+
+<https://fdp.eatris.eu/catalog/> a ldp:DirectContainer;
+  dcterms:title "Catalogs";
+  ldp:contains <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  ldp:hasMemberRelation <https://w3id.org/fdp/fdp-o#metadataCatalog>;
+  ldp:membershipResource <https://fdp.eatris.eu> .
+
+<https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e> a dcat:Catalog,
+    dcat:Resource;
+  dcterms:accessRights <https://imt.ejprarediseases.org/disclaimer/>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/a0949e72-4466-4d53-8900-9436d1049a4b>;
+  dcterms:description "The Innovation Management Toolbox (IMT) is a reference library of resources in rare disease translational medicine. It is free to use and has been designed to provide investigators with self-help resources specific to their needs. Each resource is curated to improve searchability and the database is actively maintained.";
+  dcterms:isPartOf <https://fdp.eatris.eu>;
+  dcterms:issued "2024-07-11T15:50:03.414206356Z"^^xsd:dateTime;
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <https://id.loc.gov/vocabulary/iso639-1/en.html>;
+  dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/>;
+  dcterms:modified "2024-07-12T06:04:24.001520875Z"^^xsd:dateTime;
+  dcterms:publisher "_:3459d4ed95674727b231b3b92aa290e52707";
+  dcterms:title "IMT Catalog";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "IMT Catalog";
+  dcat:contactPoint "_:3459d4ed95674727b231b3b92aa290e52708";
+  dcat:dataset <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f>,
+    <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d>, <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263>,
+    <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5>;
+  dcat:landingPage <https://imt.ejprarediseases.org>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:themeTaxonomy <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.2";
+  foaf:homePage <https://imt.ejprarediseases.org>;
+  foaf:logo <https://imt.ejprarediseases.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T15:51:03.414206356Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:38:55.779411534Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e#identifier> a
+    <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e" .
+
+<https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/dataset/> a ldp:DirectContainer;
+  dcterms:title "Datasets";
+  ldp:contains <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f>,
+    <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d>, <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263>,
+    <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5>;
+  ldp:hasMemberRelation dcat:dataset;
+  ldp:membershipResource <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e> .
+
+<https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f> a dcat:Dataset,
+    dcat:Resource;
+  dcterms:accessRights <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f#accessRights>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/2f08228e-1789-40f8-84cd-28e3288c3604>;
+  dcterms:description "The \"Collections\" section within the IMT framework serves as a dedicated hub, offering an array of essential tools specifically curated for the Rare Diseases research community. This compilation includes relevant  resources such as the Orphan Drug Guide (ODDG) and the Advisory Committee for Therapeutics (ACT Toolkit), designed d to support and enhance the research on Rare Diseases. The Orphan Drug Guide (ODDG) provides comprehensive guidance on the development, approval, and market introduction of orphan drugs, while the Advisory Committee for Therapeutics (ACT Toolkit) offers a structured framework for therapeutic advisory processes, ensuring informed decision-making and strategic planning. These tools together with other empower researchers  with the knowledge necessary for advancing their development of new therapies and treatments.";
+  dcterms:isPartOf <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  dcterms:issued "2024-07-10T22:00:00Z"^^xsd:dateTime;
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <https://id.loc.gov/vocabulary/iso639-1/en.html>;
+  dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/>;
+  dcterms:modified "2024-07-11T22:00:00Z"^^xsd:dateTime;
+  dcterms:publisher [ a foaf:Agent;
+      foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+      foaf:name "EJP RD Innovation Management Toolbox"
+    ];
+  dcterms:title "IMT Collections";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "IMT Collections";
+  dcat:contactPoint <https://imt.ejprarediseases.org>;
+  dcat:landingPage <https://imt.erdera.org/advanced-search>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.6";
+  foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T19:48:28.836462826Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:36:34.632020812Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f#accessRights>
+  a dcterms:RightsStatement;
+  dcterms:description "Contact the owner/curator of this resource to determine your access rights" .
+
+<https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f#identifier> a
+    <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f" .
+
+<https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d> a dcat:Dataset,
+    dcat:Resource;
+  dcterms:accessRights <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d#accessRights>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/2f08228e-1789-40f8-84cd-28e3288c3604>;
+  dcterms:description """\"To help the ERN community in understanding the process of translation and to support their collective ability to develop knowledge into patient benefit, a catalogue of current translational research services has been developed under the Horizon 2020 funded ERICA project (grant agreement No 964908).
+
+The catalogue of services lists various support services provided by national and European organisations and initiatives, ranging from expertise & support, technologies and facilities, models and tools, data and databases, and finally samples.\"""";
+  dcterms:isPartOf <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  dcterms:issued "2024-07-10T22:00:00Z"^^xsd:dateTime;
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <https://id.loc.gov/vocabulary/iso639-1/en.html>;
+  dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/>;
+  dcterms:modified "2024-07-11T22:00:00Z"^^xsd:dateTime;
+  dcterms:publisher [ a foaf:Agent;
+      foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+      foaf:name "EJP RD Innovation Management Toolbox"
+    ];
+  dcterms:title "IMT Services";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "IMT Services";
+  dcat:contactPoint <https://imt.ejprarediseases.org>;
+  dcat:landingPage <https://imt.erdera.org/service/>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.3";
+  foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T19:54:26.836915388Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:37:24.593416151Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d#accessRights>
+  a dcterms:RightsStatement;
+  dcterms:description "Contact the owner/curator of this resource to determine your access rights" .
+
+<https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d#identifier> a
+    <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d" .
+
+<https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263> a dcat:Dataset,
+    dcat:Resource;
+  dcterms:accessRights <https://imt.erdera.org/disclaimer/>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/2f08228e-1789-40f8-84cd-28e3288c3604>;
+  dcterms:description "This tool filters IMT resources by categories and tags, organizing them into five main categories: Translational Project Management, Research and Drug Development, Regulatory Science, Intellectual Property, and Funding. Within each category, subcategories and tags are available to assist users in locating specific resources efficiently.";
+  dcterms:isPartOf <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  dcterms:issued "2024-07-10T22:00:00Z"^^xsd:dateTime;
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <https://id.loc.gov/vocabulary/iso639-1/en.html>;
+  dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/>;
+  dcterms:modified "2024-07-11T22:00:00Z"^^xsd:dateTime;
+  dcterms:publisher [ a foaf:Agent;
+      foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+      foaf:name "ERDERA Innovation Management Toolbox"
+    ];
+  dcterms:title "IMT Browser";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "IMT Browser";
+  dcat:contactPoint <https://imt.ejprarediseases.org>;
+  dcat:landingPage <https://imt.erdera.org/advanced-search/>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.3";
+  foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T19:42:00.855465796Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:38:55.45222501Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263#identifier> a
+    <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263" .
+
+<https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5> a dcat:Dataset,
+    dcat:Resource;
+  dcterms:accessRights <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5#accessRights>;
+  dcterms:conformsTo <https://fdp.eatris.eu/profile/2f08228e-1789-40f8-84cd-28e3288c3604>;
+  dcterms:description "The \"Use Cases\" section is a carefully curated repository featuring an assortment of short videos and tutorials, each focused on relevant and specific topics critical to the development of therapies for rare diseases. it aimed to provide researchers, clinicians, and therapy developers with comprehensive insights into various aspects of rare disease therapy development. From understanding the regulatory landscapes to addressing the specific preclinical and clinical challenges and best practices associated with rare disease field, these resources are tailored to offer practical guidance and expert advice. In addition, this section provides Use cases  that  underscores the importance of meticulous planning, innovative thinking, and strategic management to increase the chance of bringing new treatments for rare disease patients. ";
+  dcterms:isPartOf <https://fdp.eatris.eu/catalog/81a1e98e-b0b6-4ae5-9c95-700c859f499e>;
+  dcterms:issued "2024-07-10T22:00:00Z"^^xsd:dateTime;
+  dcterms:keyword "Intellectual Property Rights", "Library", "Medicines research and development",
+    "Regulatory affairs", "Translational medicine";
+  dcterms:language <https://id.loc.gov/vocabulary/iso639-1/en.html>;
+  dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/>;
+  dcterms:modified "2024-07-11T22:00:00Z"^^xsd:dateTime;
+  dcterms:publisher [ a foaf:Agent;
+      foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+      foaf:name "EJP RD Innovation Management Toolbox"
+    ];
+  dcterms:title "IMT Use Cases";
+  <http://semanticscience.org/resource/SIO_000628> <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5/metrics/445c0a70d1e214e545b261559e2842f4>,
+    <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5/metrics/5d27e854a9e78eb3f663331cd47cdc13>;
+  <http://www.w3.org/2000/01/rdf-schema#label> "IMT Use Cases";
+  dcat:contactPoint <https://imt.ejprarediseases.org>;
+  dcat:landingPage <https://imt.erdera.org/use_case/>;
+  dcat:theme <http://edamontology.org/topic_3342>, <http://edamontology.org/topic_3376>,
+    <http://purl.obolibrary.org/obo/NCIT_C102432>, <http://purl.obolibrary.org/obo/NCIT_C102434>,
+    <http://purl.obolibrary.org/obo/NCIT_C18995>, <http://purl.obolibrary.org/obo/NCIT_C79081>,
+    <http://vivoweb.org/ontology/core#Library>;
+  dcat:version "1.0.3";
+  foaf:logo <https://imt.erdera.org/wp-content/uploads/2021/07/IMT-logo.png>;
+  <https://w3id.org/ejp-rd/vocabulary#personalData> "false";
+  <https://w3id.org/ejp-rd/vocabulary#vpConnection> <https://w3id.org/ejp-rd/vocabulary#VPContentDiscovery>,
+    <https://w3id.org/ejp-rd/vocabulary#VPDiscoverable>;
+  <https://w3id.org/fdp/fdp-o#metadataIdentifier> <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5#identifier>;
+  <https://w3id.org/fdp/fdp-o#metadataIssued> "2024-07-11T20:07:19.121076971Z"^^xsd:dateTime;
+  <https://w3id.org/fdp/fdp-o#metadataModified> "2025-05-07T06:38:06.521149648Z"^^xsd:dateTime .
+
+<https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5#accessRights>
+  a dcterms:RightsStatement;
+  dcterms:description "Contact the owner/curator of this resource to determine your access rights" .
+
+<https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5#identifier> a
+    <http://purl.org/spar/datacite/Identifier>;
+  dcterms:identifier "https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5" .
+
+<https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5/metrics/445c0a70d1e214e545b261559e2842f4>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5/metrics/5d27e854a9e78eb3f663331cd47cdc13>
+  <http://semanticscience.org/resource/SIO_000332> <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/distribution/> a ldp:DirectContainer;
+  dcterms:title "Distributions";
+  ldp:hasMemberRelation dcat:distribution;
+  ldp:membershipResource <https://fdp.eatris.eu/dataset/6f9d7821-0ca9-47e8-9a11-cfeca1f47c1f>,
+    <https://fdp.eatris.eu/dataset/86ae2fbb-8b46-41d1-8426-f06b07720e0d>, <https://fdp.eatris.eu/dataset/a310cfd0-1011-4415-95da-162c6f4b2263>,
+    <https://fdp.eatris.eu/dataset/ce3ec658-4e95-4653-8828-ddcdcc9f35b5> .
+
+<https://fdp.eatris.eu/metrics/445c0a70d1e214e545b261559e2842f4> <http://semanticscience.org/resource/SIO_000332>
+    <https://www.ietf.org/rfc/rfc3986.txt>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.ietf.org/rfc/rfc3986.txt> .
+
+<https://fdp.eatris.eu/metrics/5d27e854a9e78eb3f663331cd47cdc13> <http://semanticscience.org/resource/SIO_000332>
+    <https://www.wikidata.org/wiki/Q8777>;
+  <http://semanticscience.org/resource/SIO_000628> <https://www.wikidata.org/wiki/Q8777> .
+
+<https://fdp.eatris.eu/profile/2f08228e-1789-40f8-84cd-28e3288c3604> <http://www.w3.org/2000/01/rdf-schema#label>
+    "Dataset Profile" .
+
+<https://fdp.eatris.eu/profile/77aaad6a-0136-4c6e-88b9-07ffccd0ee4c> <http://www.w3.org/2000/01/rdf-schema#label>
+    "FAIR Data Point Profile" .
+
+<https://fdp.eatris.eu/profile/a0949e72-4466-4d53-8900-9436d1049a4b> <http://www.w3.org/2000/01/rdf-schema#label>
+    "Catalog Profile" .
+
+<https://imt.ejprarediseases.org> a <http://www.w3.org/2006/vcard/ns#Agent>;
+  <http://www.w3.org/2006/vcard/ns#url> <https://imt.erdera.org> .

@@ -24,11 +24,11 @@ def test_unregistered_uri_is_rejected(load_backup_graph):
     assert "not described" in report.reason
 
 
-def test_healthy_catalog_with_live_dataservice_is_accepted(load_backup_graph, fake_url_checker):
+def test_healthy_catalog_with_live_dataservice_is_accepted(load_backup_graph, fake_url_checker, fake_beacon_checker):
     graph = load_backup_graph("d822792e-fcb9-47d6-8c65-8481cf471c22")
     checker = fake_url_checker({"https://fdp.eatris.eu": (True, "HTTP 200")})
 
-    report = qc.run_qc(graph, EATRIS_CATALOG_URI, url_checker=checker)
+    report = qc.run_qc(graph, EATRIS_CATALOG_URI, url_checker=checker, beacon_checker=fake_beacon_checker())
 
     # Real finding (2026-10-24): eatris's DataService is alive but has no dcterms:type.
     # Missing dcterms:type is deliberately low-severity (plain DCAT commonly omits it, and
@@ -80,11 +80,15 @@ def test_catalog_with_dead_dataservice_is_accepted_with_warning(load_backup_grap
     assert "has no dcterms:type" in report.notices[0]
 
 
-def test_dataservice2_convention_checks_landing_page_when_no_endpoint(load_backup_graph, fake_url_checker):
+def test_dataservice2_convention_checks_landing_page_when_no_endpoint(
+    load_backup_graph, fake_url_checker, fake_beacon_checker
+):
     graph = load_backup_graph("980b63ff-5548-4bd9-aed5-d06dc52f58f6")
     checker = fake_url_checker({"https://data.wikipathways.org/20260810/": (True, "HTTP 200")})
 
-    report = qc.run_qc(graph, WIKIPATHWAYS_DATASERVICE_URI, url_checker=checker)
+    report = qc.run_qc(
+        graph, WIKIPATHWAYS_DATASERVICE_URI, url_checker=checker, beacon_checker=fake_beacon_checker()
+    )
 
     # Real finding: this DataService2-style service is alive but also has no dcterms:type -
     # same low-severity notice treatment as eatris above, still a clean accept.
@@ -95,6 +99,73 @@ def test_dataservice2_convention_checks_landing_page_when_no_endpoint(load_backu
     assert check.alive is True
     assert check.has_type is False
     assert len(report.notices) == 1
+
+
+def test_undeclared_beacon_gets_a_specific_notice(fake_url_checker, fake_beacon_checker):
+    graph = rdflib.Graph()
+    graph.parse(data="""
+    @prefix dcat: <http://www.w3.org/ns/dcat#> .
+    @prefix dct: <http://purl.org/dc/terms/> .
+    <https://example.org/mystery-service> a dcat:DataService ;
+        dct:title "Some generic service" ;
+        dcat:endpointURL <https://example.org/mystery-service/endpoint> .
+    """, format="turtle")
+    url_checker = fake_url_checker({"https://example.org/mystery-service/endpoint": (True, "HTTP 200")})
+    beacon_checker = fake_beacon_checker({
+        "https://example.org/mystery-service/endpoint": (True, "response contains a beaconId field"),
+    })
+
+    report = qc.run_qc(
+        graph, "https://example.org/mystery-service", url_checker=url_checker, beacon_checker=beacon_checker
+    )
+
+    # Confirmed-by-probing beats the generic missing-type notice - more specific, more useful.
+    assert report.verdict == qc.Verdict.ACCEPT
+    assert len(report.notices) == 1
+    assert "You are registering a beacon without declaring it" in report.notices[0]
+    assert "beaconId" in report.notices[0]
+    assert report.dataservice_checks[0].looks_like_beacon is True
+
+
+def test_declared_beacon_is_never_probed(fake_url_checker, mocker):
+    graph = rdflib.Graph()
+    graph.parse(data="""
+    @prefix dcat: <http://www.w3.org/ns/dcat#> .
+    @prefix dct: <http://purl.org/dc/terms/> .
+    <https://example.org/real-beacon> a dcat:DataService ;
+        dct:title "A properly declared beacon" ;
+        dct:type <https://w3id.org/ejp-rd/vocabulary#VPBeacon2_individuals> ;
+        dcat:endpointURL <https://example.org/real-beacon/endpoint> .
+    """, format="turtle")
+    url_checker = fake_url_checker({"https://example.org/real-beacon/endpoint": (True, "HTTP 200")})
+    mock_beacon_checker = mocker.Mock()
+
+    report = qc.run_qc(
+        graph, "https://example.org/real-beacon", url_checker=url_checker, beacon_checker=mock_beacon_checker
+    )
+
+    assert report.verdict == qc.Verdict.ACCEPT
+    assert not report.notices
+    mock_beacon_checker.assert_not_called()
+
+
+def test_dead_dataservice_is_never_probed(fake_url_checker, mocker):
+    graph = rdflib.Graph()
+    graph.parse(data="""
+    @prefix dcat: <http://www.w3.org/ns/dcat#> .
+    @prefix dct: <http://purl.org/dc/terms/> .
+    <https://example.org/dead-service> a dcat:DataService ;
+        dct:title "A dead service" ;
+        dcat:endpointURL <https://example.org/dead-service/endpoint> .
+    """, format="turtle")
+    url_checker = fake_url_checker({"https://example.org/dead-service/endpoint": (False, "connection refused")})
+    mock_beacon_checker = mocker.Mock()
+
+    qc.run_qc(
+        graph, "https://example.org/dead-service", url_checker=url_checker, beacon_checker=mock_beacon_checker
+    )
+
+    mock_beacon_checker.assert_not_called()
 
 
 def test_dataservice_with_neither_endpoint_nor_landing_page_is_malformed(load_backup_graph):

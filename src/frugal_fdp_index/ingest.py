@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import rdflib
 
-from . import fetch, normalize, qc
+from . import beacon, fetch, normalize, qc
 
 
 @dataclass
@@ -18,6 +18,7 @@ def ingest(
     url: str,
     store,
     url_checker: qc.UrlChecker = fetch.check_url_liveness,
+    beacon_checker: qc.BeaconChecker = beacon.probe_looks_like_beacon,
 ) -> IngestResult:
     try:
         text, fmt = fetch.fetch_rdf(url)
@@ -30,7 +31,7 @@ def ingest(
     except Exception as ex:
         return IngestResult(verdict=qc.Verdict.REJECT, error=f"unparseable RDF: {ex}")
 
-    report = qc.run_qc(graph, uri, url_checker)
+    report = qc.run_qc(graph, uri, url_checker, beacon_checker)
     if report.verdict == qc.Verdict.REJECT:
         return IngestResult(verdict=report.verdict, report=report)
 

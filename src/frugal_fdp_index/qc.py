@@ -5,12 +5,15 @@ from typing import Callable
 import rdflib
 from rdflib.namespace import DCTERMS, RDF
 
+from . import beacon
 from .fetch import check_url_liveness
 from .vocab import CORE_DCAT_TYPES, DCAT, KNOWN_DATASERVICE_TYPES
 
 UrlChecker = Callable[[str], tuple[bool, str]]
+BeaconChecker = Callable[[str], tuple[bool, str]]
 
 _KNOWN_TYPE_HINT = ", ".join(f"{uri} ({label})" for uri, label in KNOWN_DATASERVICE_TYPES.items())
+_KNOWN_TYPE_STRS = {str(uri) for uri in KNOWN_DATASERVICE_TYPES}
 
 
 class Verdict(str, Enum):
@@ -29,6 +32,8 @@ class DataServiceCheck:
     detail: str
     has_title: bool = True
     has_type: bool = True
+    looks_like_beacon: bool = False
+    beacon_probe_detail: str | None = None
 
 
 @dataclass
@@ -69,14 +74,37 @@ def missing_type_notice(ds_iri) -> str:
     )
 
 
+def mistyped_beacon_notice(ds_iri, dct_types: list[str], probe_detail: str) -> str:
+    # The VP Portal's own caveat (confirmed by the user, 2026-10-24): it only attempts to
+    # query a DataService as a Beacon if dcterms:type is specifically one of its recognized
+    # Beacon type URIs - having *some* dcterms:type is enough to satisfy
+    # vp_level2_query.sparql's generic discovery pattern, but not enough to actually be
+    # queried as a Beacon. Confirmed by actually probing the live endpoint (beacon.py), not
+    # just guessing from its name/IRI - a service that really behaves like a Beacon but is
+    # typed with something else (or nothing) will still show up in the Portal's general
+    # discovery results while being silently skipped by the Beacon-querying feature itself.
+    declared = ", ".join(dct_types) if dct_types else "(none)"
+    return (
+        f"You are registering a beacon without declaring it: DataService {ds_iri} responds "
+        f"like a real Beacon v2 endpoint ({probe_detail}), but its declared dcterms:type "
+        f"({declared}) isn't one of the VP Portal's recognized Beacon types, so the Portal's "
+        f"Beacon-querying feature will not attempt queries against it. Known Beacon types: "
+        f"{_KNOWN_TYPE_HINT}."
+    )
+
+
 def classify_dataservice_liveness(
-    graph: rdflib.Graph, ds_iri: rdflib.URIRef, url_checker: UrlChecker
+    graph: rdflib.Graph,
+    ds_iri: rdflib.URIRef,
+    url_checker: UrlChecker,
+    beacon_checker: BeaconChecker = beacon.probe_looks_like_beacon,
 ) -> DataServiceCheck:
     dct_types = [str(o) for o in graph.objects(ds_iri, DCTERMS.type)]
     endpoint_urls = [str(o) for o in graph.objects(ds_iri, DCAT.endpointURL)]
     landing_pages = [str(o) for o in graph.objects(ds_iri, DCAT.landingPage)]
     has_title = (ds_iri, DCTERMS.title, None) in graph
     has_type = bool(dct_types)
+    declared_as_beacon = any(t in _KNOWN_TYPE_STRS for t in dct_types)
 
     if endpoint_urls:
         field_, url = "endpointURL", endpoint_urls[0]
@@ -90,9 +118,14 @@ def classify_dataservice_liveness(
         field_, url = None, None
         alive, detail = False, "malformed: no endpointURL and no landingPage - record points at nothing"
 
+    looks_like_a_beacon, beacon_probe_detail = False, None
+    if alive and not declared_as_beacon and url:
+        looks_like_a_beacon, beacon_probe_detail = beacon_checker(url)
+
     return DataServiceCheck(
         iri=str(ds_iri), dct_type=dct_types, checked_field=field_, checked_url=url,
         alive=alive, detail=detail, has_title=has_title, has_type=has_type,
+        looks_like_beacon=looks_like_a_beacon, beacon_probe_detail=beacon_probe_detail,
     )
 
 
@@ -120,7 +153,10 @@ def check_portal_title_warnings(graph: rdflib.Graph) -> list[str]:
 
 
 def run_qc(
-    graph: rdflib.Graph, resource_uri: str, url_checker: UrlChecker = check_url_liveness
+    graph: rdflib.Graph,
+    resource_uri: str,
+    url_checker: UrlChecker = check_url_liveness,
+    beacon_checker: BeaconChecker = beacon.probe_looks_like_beacon,
 ) -> QcReport:
     if is_empty(graph):
         return QcReport(verdict=Verdict.REJECT, reason="empty or unparseable harvest - no triples")
@@ -136,11 +172,10 @@ def run_qc(
         )
 
     ds_checks = [
-        classify_dataservice_liveness(graph, ds, url_checker)
+        classify_dataservice_liveness(graph, ds, url_checker, beacon_checker)
         for ds in find_dataservices(graph)
     ]
     dead = [c for c in ds_checks if not c.alive]
-    missing_type = [c for c in ds_checks if not c.has_type]
     missing_title = [c for c in ds_checks if not c.has_title]
 
     warnings = [f"DataService {c.iri} is dead: {c.detail}" for c in dead]
@@ -151,7 +186,14 @@ def run_qc(
     ]
     warnings += check_portal_title_warnings(graph)
 
-    notices = [missing_type_notice(c.iri) for c in missing_type]
+    notices = []
+    for c in ds_checks:
+        if c.looks_like_beacon:
+            # Confirmed by actually probing the endpoint, not just guessing - takes priority
+            # over the generic missing-type notice since it's a more specific, stronger finding.
+            notices.append(mistyped_beacon_notice(c.iri, c.dct_type, c.beacon_probe_detail))
+        elif not c.has_type:
+            notices.append(missing_type_notice(c.iri))
 
     verdict = Verdict.ACCEPT_WITH_WARNING if warnings else Verdict.ACCEPT
     reason = "ok" if not warnings else f"{len(warnings)} warning(s) - see warnings list"

@@ -185,6 +185,18 @@ reasoning is non-obvious):
   whether the service exposes an `endpointURL` or only a `landingPage` (the `DataService2`
   convention does not exempt it - per the user, "if you offer a data service (even via a landing
   page) we need to know what the service DOES," so this is still always surfaced, just gently).
+- **A sharper caveat the user raised afterward**: the Portal doesn't just use `dcterms:type` for
+  generic discovery - it specifically filters for the known Beacon type URIs before it will attempt
+  to issue Beacon-protocol queries against a `DataService` at all. Having *some* `dcterms:type` is
+  enough to satisfy `vp_level2_query.sparql`'s generic pattern, but not enough to actually be
+  queried as a Beacon. Rather than guess this from the service's name/IRI, `beacon.py` actually
+  probes the live endpoint with a real, read-only GET and checks the response for a `beaconId`
+  field - the one thing the GA4GH Beacon v2 Framework spec guarantees on every compliant Beacon's
+  info response, regardless of which entity types or extensions a given implementation supports.
+  Only probed when the service is alive and not already typed as a known Beacon - never for a dead
+  endpoint or one already correctly declared. When the probe confirms it, `qc.py` emits a sharper,
+  specific notice ("you are registering a beacon without declaring it") instead of the generic
+  missing-type one - still a notice, not a warning, for the same reason as above.
 - **Deliberately scoped to the 4 core DCAT types only, not yet extended to custom non-core resource
   types** (`BioBank`, `PatientRegistry`...) - scanning every typed subject for this would also hit
   auxiliary blank nodes (`vcard:Agent` contact points, `dct:RightsStatement`, SPAR identifiers...)

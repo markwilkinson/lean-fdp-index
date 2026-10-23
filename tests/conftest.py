@@ -56,3 +56,20 @@ def fake_url_checker():
         return checker
 
     return _make
+
+
+@pytest.fixture
+def fake_beacon_checker():
+    """fake_beacon_checker({url: (looks_like_beacon, detail), ...}, default=(False, "not a beacon")).
+    Tests must always pass one explicitly when a DataService is alive and untyped as a known
+    Beacon type - otherwise qc.run_qc's default beacon_checker makes a real network call."""
+
+    def _make(responses: dict | None = None, default=(False, "not probed")):
+        responses = responses or {}
+
+        def checker(url):
+            return responses.get(url, default)
+
+        return checker
+
+    return _make

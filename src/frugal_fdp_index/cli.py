@@ -27,6 +27,8 @@ def cmd_register(args) -> int:
     print(f"{result.report.verdict.value}: {result.report.reason}")
     for w in result.report.warnings:
         print(f"  warning: {w}")
+    for n in result.report.notices:
+        print(f"  notice: {n}")
 
     if result.report.verdict != Verdict.REJECT:
         registry.upsert_on_success(store, args.uri, args.url, result.report, datetime.datetime.now())

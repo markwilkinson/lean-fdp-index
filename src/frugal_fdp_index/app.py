@@ -35,6 +35,7 @@ def create_app(store, api_key: str | None = None) -> Flask:
             "verdict": result.report.verdict.value,
             "reason": result.report.reason,
             "warnings": result.report.warnings,
+            "notices": result.report.notices,
         }
         status = 422 if result.report.verdict == Verdict.REJECT else 201
         return jsonify(body), status

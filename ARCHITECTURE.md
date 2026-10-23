@@ -165,16 +165,26 @@ reasoning is non-obvious):
     also deprecated - it's never checked; lack of `VPDiscoverable` alone means invisible, and this
     Index always provides it, so the deprecated marker is simply ignored if present.
 - `dcterms:title` and `dcterms:type` carry real information only the publisher has, so they are
-  never fabricated - `qc.py` warns instead (accept-with-warning, not reject - consistent with
-  decision #6, and consistent with the existing "a dead nested sub-resource doesn't block the rest
-  of a bundle" precedent). Missing `dcterms:title` on any Catalog/Dataset/Distribution/DataService
-  is a normal warning. A `dcat:DataService` missing `dcterms:type` gets a *stronger*, independent
-  warning with actionable guidance (the known EJP-RD service-type URIs, e.g. the Beacon v2 types) -
-  fired regardless of whether the service is also dead (they're unrelated defects, both worth
-  surfacing), and regardless of whether the service exposes an `endpointURL` or only a
-  `landingPage` (the `DataService2` convention does not exempt it): per the user, "if you offer a
-  data service (even via a landing page) we need to know what the service DOES" - an untyped
-  service isn't really discoverable even if everything else about it is fine.
+  never fabricated - `qc.py` reports them instead, but at two deliberately different severities.
+  Missing `dcterms:title` on any Catalog/Dataset/Distribution/DataService is a normal **warning**
+  (accept-with-warning, not reject - consistent with decision #6 and the "a dead nested
+  sub-resource doesn't block the rest of a bundle" precedent): there's no legitimate reason for a
+  DCAT resource to have no title at all.
+- Missing `dcterms:type` on a `dcat:DataService`, by contrast, went through a real back-and-forth
+  the same day before landing on **notice**, not warning - worth keeping on record. The initial
+  instinct (strong warning, "absolutely not acceptable... discoverable or not") was prompted by the
+  user, reacting to how bad the empirical Portal-visibility numbers looked. On reflection, the user
+  walked it back: plain DCAT commonly omits `dcterms:type` on a `DataService` and it is still
+  entirely valid DCAT - treating its absence as a defect on par with a dead endpoint would flag
+  "all kinds of public interfaces" that are perfectly fine, just not yet enriched for the ERDERA VP
+  specifically. So this is now a low-severity **notice** (QcReport.notices, not .warnings - doesn't
+  affect the accept/reject verdict), same "heads up, not an admonishment" treatment as
+  `vpConnection`, while still keeping the actionable guidance (the known EJP-RD service-type URIs,
+  e.g. the Beacon v2 types) since that part of the finding remains useful. It still fires regardless
+  of whether the service is also dead (unrelated defects, both worth surfacing) and regardless of
+  whether the service exposes an `endpointURL` or only a `landingPage` (the `DataService2`
+  convention does not exempt it - per the user, "if you offer a data service (even via a landing
+  page) we need to know what the service DOES," so this is still always surfaced, just gently).
 - **Deliberately scoped to the 4 core DCAT types only, not yet extended to custom non-core resource
   types** (`BioBank`, `PatientRegistry`...) - scanning every typed subject for this would also hit
   auxiliary blank nodes (`vcard:Agent` contact points, `dct:RightsStatement`, SPAR identifiers...)

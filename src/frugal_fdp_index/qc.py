@@ -38,6 +38,7 @@ class QcReport:
     triple_count: int = 0
     dataservice_checks: list[DataServiceCheck] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    notices: list[str] = field(default_factory=list)
 
 
 def is_empty(graph: rdflib.Graph) -> bool:
@@ -53,13 +54,18 @@ def find_dataservices(graph: rdflib.Graph) -> list[rdflib.URIRef]:
     return list(graph.subjects(RDF.type, DCAT.DataService))
 
 
-def missing_type_message(ds_iri) -> str:
+def missing_type_notice(ds_iri) -> str:
+    # Low-severity by design: plain DCAT commonly omits dcterms:type on a DataService (it's
+    # valid DCAT either way), so this must not make an otherwise-healthy service look broken
+    # or affect the accept/reject verdict - same "heads up, not an admonishment" treatment as
+    # vpConnection got. It's still worth surfacing with actionable guidance, since missing it
+    # is specifically why the VP Portal's vp_level2_query.sparql won't find the service.
     return (
-        f"DataService {ds_iri} has no dcterms:type - this is not acceptable for a "
-        f"DataService regardless of discoverability or liveness (the VP Portal's "
-        f"vp_level2_query.sparql requires it as a non-optional triple pattern). "
-        f"Known EJP-RD service types: {_KNOWN_TYPE_HINT}. If none apply, consult the "
-        f"EJP-RD vocabulary for the correct dcterms:type value."
+        f"Heads up: DataService {ds_iri} has no dcterms:type, so the VP Portal's "
+        f"vp_level2_query.sparql won't find it (regardless of liveness) - this is valid "
+        f"DCAT, no action required. If you do want it Portal-discoverable, known EJP-RD "
+        f"service types include: {_KNOWN_TYPE_HINT}. If none apply, consult the EJP-RD "
+        f"vocabulary for the correct dcterms:type value."
     )
 
 
@@ -138,7 +144,6 @@ def run_qc(
     missing_title = [c for c in ds_checks if not c.has_title]
 
     warnings = [f"DataService {c.iri} is dead: {c.detail}" for c in dead]
-    warnings += [missing_type_message(c.iri) for c in missing_type]
     warnings += [
         f"DataService {c.iri} has no dcterms:title - will be invisible to the VP Portal's "
         "discovery queries"
@@ -146,10 +151,12 @@ def run_qc(
     ]
     warnings += check_portal_title_warnings(graph)
 
+    notices = [missing_type_notice(c.iri) for c in missing_type]
+
     verdict = Verdict.ACCEPT_WITH_WARNING if warnings else Verdict.ACCEPT
     reason = "ok" if not warnings else f"{len(warnings)} warning(s) - see warnings list"
 
     return QcReport(
         verdict=verdict, reason=reason, triple_count=len(graph),
-        dataservice_checks=ds_checks, warnings=warnings,
+        dataservice_checks=ds_checks, warnings=warnings, notices=notices,
     )

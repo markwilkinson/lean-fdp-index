@@ -30,12 +30,13 @@ def test_healthy_catalog_with_live_dataservice_is_accepted(load_backup_graph, fa
 
     report = qc.run_qc(graph, EATRIS_CATALOG_URI, url_checker=checker)
 
-    # Real finding (2026-10-24): eatris's DataService is alive but has no dcterms:type,
-    # so it's invisible to the VP Portal's vp_level2_query.sparql regardless of liveness -
-    # accept-with-warning, not a clean accept.
-    assert report.verdict == qc.Verdict.ACCEPT_WITH_WARNING
-    assert len(report.warnings) == 1
-    assert "has no dcterms:type" in report.warnings[0]
+    # Real finding (2026-10-24): eatris's DataService is alive but has no dcterms:type.
+    # Missing dcterms:type is deliberately low-severity (plain DCAT commonly omits it, and
+    # it's still valid DCAT) - a notice, not a warning, so this is still a clean accept.
+    assert report.verdict == qc.Verdict.ACCEPT
+    assert not report.warnings
+    assert len(report.notices) == 1
+    assert "has no dcterms:type" in report.notices[0]
     assert len(report.dataservice_checks) == 1
     ds_check = report.dataservice_checks[0]
     assert ds_check.alive is True
@@ -70,11 +71,13 @@ def test_catalog_with_dead_dataservice_is_accepted_with_warning(load_backup_grap
     report = qc.run_qc(graph, MIXED_DEAD_CATALOG_URI, url_checker=checker)
 
     assert report.verdict == qc.Verdict.ACCEPT_WITH_WARNING
-    # Dead AND missing dcterms:type are two independent defects - this DataService also
-    # lacks a type, which is reported regardless of liveness, so both warnings fire.
-    assert len(report.warnings) == 2
-    assert any("connection refused" in w for w in report.warnings)
-    assert any("has no dcterms:type" in w for w in report.warnings)
+    # Dead is a real warning. Missing dcterms:type is a separate, low-severity notice
+    # (not a warning) - this DataService also lacks a type, reported regardless of
+    # liveness, but it doesn't add to the warnings count.
+    assert len(report.warnings) == 1
+    assert "connection refused" in report.warnings[0]
+    assert len(report.notices) == 1
+    assert "has no dcterms:type" in report.notices[0]
 
 
 def test_dataservice2_convention_checks_landing_page_when_no_endpoint(load_backup_graph, fake_url_checker):
@@ -83,14 +86,15 @@ def test_dataservice2_convention_checks_landing_page_when_no_endpoint(load_backu
 
     report = qc.run_qc(graph, WIKIPATHWAYS_DATASERVICE_URI, url_checker=checker)
 
-    # Real finding: this DataService2-style service is alive but also has no dcterms:type,
-    # so (same as eatris above) it's accept-with-warning, not a clean accept.
-    assert report.verdict == qc.Verdict.ACCEPT_WITH_WARNING
+    # Real finding: this DataService2-style service is alive but also has no dcterms:type -
+    # same low-severity notice treatment as eatris above, still a clean accept.
+    assert report.verdict == qc.Verdict.ACCEPT
     check = report.dataservice_checks[0]
     assert check.checked_field.startswith("landingPage")
     assert check.checked_url == "https://data.wikipathways.org/20260810/"
     assert check.alive is True
     assert check.has_type is False
+    assert len(report.notices) == 1
 
 
 def test_dataservice_with_neither_endpoint_nor_landing_page_is_malformed(load_backup_graph):

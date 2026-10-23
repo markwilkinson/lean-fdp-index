@@ -230,21 +230,27 @@ No application-level database — everything is RDF, queryable through the one p
 
 ### Ingestion/registration service
 
-Python (`rdflib` + Flask/FastAPI). One authenticated endpoint, e.g. `POST /entries` with
-`{uri, url}`, Bearer/API-key protected. Pipeline:
+Python (`rdflib` + Flask). `src/frugal_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
+check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `beacon.py`
+(live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol + Digest auth), `registry.py`
+(registry-graph RDF), `ingest.py` (orchestration), `app.py` (`POST /entries`, Bearer/API-key
+protected), `cli.py` (`register`/`recheck-all`, installs as the `frugal-fdp-index` command),
+`wsgi.py` (dev-server entry point). Pipeline:
 
 1. Fetch `url` (content-negotiated GET: turtle → json-ld → rdf/xml fallback, timeout).
 2. Parse; reject (severe failure) if empty or unparseable.
 3. Sanity-check the registered URI is actually a subject with triples in the fetched graph; reject
    (severe failure) if not.
-4. QC pass over any `dcat:DataService` found anywhere in the fetched graph (not assuming it's the
-   only thing there): endpoint liveness + `dct:type` capture. Dead ones found here are a
-   **warning**, not a rejection (decision #6).
-5. Normalization pass: auto-inject missing `dct:hasPart` triples for detected non-core-DCAT
-   parent/child pairs (decision #3, our-copy-only).
+4. QC pass: per-`DataService` liveness (`dead` → **warning**), missing `dcterms:title` on any core
+   type (**warning**), missing `dcterms:type` on a `DataService` (**notice**, see decision #9),
+   and a live Beacon probe for any alive, untyped-as-Beacon `DataService` (**notice** if it turns
+   out to actually be one and isn't declared).
+5. Normalization pass: auto-inject missing `dct:hasPart` (decision #3), `dcat:Resource` typing, and
+   `vpConnection`/`VPDiscoverable` (decision #9) - all our-copy-only.
 6. On accept (incl. accept-with-warning): `CLEAR GRAPH <uri>` then load triples into `GRAPH <uri>`
    over the privileged Virtuoso connection (never the public endpoint). Update the registry graph
-   (status, warnings, `consecutiveFailures` reset to 0). Return the QC report to the caller.
+   (status, warnings, `consecutiveFailures` reset to 0). Return the QC report (warnings + notices)
+   to the caller.
 7. On severe-failure reject: return the QC report with an error status; store nothing.
 
 ### Periodic re-check scheduler
@@ -263,26 +269,34 @@ API beyond the one authenticated ingestion endpoint.
 
 ## Development approach
 
-Built and verified in a local sandbox first, not against production, using the already-backed-up
-32-entry dataset in `backup/` (from the 2026-10-23 production-Index audit) as realistic test
-fixtures covering the full range of healthy/dead/bundled/single-resource/partial-failure cases. The
-production Index is not touched by any of this work.
+Built and verified in a local sandbox first (`sandbox/docker-compose.yml`, plain
+`openlink/virtuoso-opensource-7:latest`), not against production. The 2026-10-23 production-Index
+audit (`backup/`, local-only, gitignored) supplied realistic test fixtures covering the full range
+of healthy/dead/bundled/single-resource/partial-failure cases; the small subset the test suite
+actually needs is copied into tracked `tests/fixtures/`. The production Index was not touched by
+any of this work - confirmed anonymous SPARQL writes are rejected, and all writes went through the
+sandbox's own privileged Digest-auth connection.
 
-## Verification plan
+## Verification plan - all done, 2026-10-23/24
 
-- Stand up Virtuoso fresh in the sandbox; confirm anonymous SPARQL access is read-only by default.
-- Register a mix of real entries from `backup/`:
-  - A known-healthy bundled one (e.g. `fdp.eatris.eu`) → confirm it lands in Virtuoso, queryable.
-  - A known-empty one (e.g. `fdp.castoredc.com`) → confirm severe-failure rejection, nothing
-    stored.
-  - A known-mixed one with some dead `DataService`s (e.g. the `45.88.81.224:7070` case) → confirm
-    accept-with-warning, not rejection; warning appears in the registry graph.
-  - The same Catalog registered as a single bundle vs. deliberately split into two separate
-    registrations → confirm a SPARQL query spanning both graphs still reconnects them correctly.
-- Simulate repeated re-check failure (point the scheduler at a URL that goes offline) and confirm
-  the record is actually deleted after 3 consecutive failures or 7 days, not just flagged.
-- Confirm the public SPARQL endpoint can query across the registry graph and multiple resource
-  graphs in one query (validates "no crawler, union-graph reconnection").
+- ✅ Stood up Virtuoso fresh in the sandbox; confirmed anonymous SPARQL writes are rejected
+  (403/500), privileged writes need Digest auth (see the Virtuoso-auth-gotchas memory note).
+- ✅ Registered a mix of real entries live: `fdp.eatris.eu` (healthy, lands in Virtuoso, queryable),
+  `fdp.castoredc.com` (empty → severe-failure rejection, nothing stored), `45.88.81.224:7070`
+  (confirmed now fully dead since the morning audit → clean rejection).
+- ✅ The same Catalog's root and child registered as two separate files → a SPARQL query spanning
+  both graphs reconnects them correctly, with no crawler.
+- ✅ Simulated repeated re-check failure → confirmed actual deletion after 3 consecutive failures,
+  not just flagging.
+- ✅ Ran the ERDERA VP Portal's *actual* `vp_level1_query.sparql`/`vp_level2_query.sparql` files
+  (from `ERDERA/WP13.3_document_based_fdp`) against the sandbox after registering real data -
+  confirmed both the positive case (found after normalization) and the negative case (a
+  `DataService` genuinely missing `dcterms:type` is genuinely absent from Level 2's results, not a
+  false warning). Also found and worked around a real bug in those query files themselves
+  (`?resource` listed twice in the same `SELECT DISTINCT`, which Virtuoso rejects outright) - worth
+  flagging upstream.
+- ✅ Full HTTP round-trip: ran the Flask app for real, registered and rejected entries over real
+  HTTP, confirmed the registry graph updates correctly either way.
 
 ## Open / deferred decisions
 
@@ -301,3 +315,23 @@ production Index is not touched by any of this work.
   typing, the way it already flags a dead `DataService` as a warning? No design decision made yet -
   revisit once there's a concrete need (e.g. a partner publishing proper SKOS-based themes and
   asking why mismatched ones aren't being caught).
+- **Extending `dcat:Resource`/`vpConnection` auto-injection and the title/type checks to custom
+  non-core resource types** (`BioBank`, `PatientRegistry`...) - deliberately out of scope so far,
+  see decision #9's last bullet.
+
+## Punch list before this can run anywhere real (end of day, 2026-10-24)
+
+- **No deployment target chosen yet.** The user is looking for a server to run this on for
+  partners to test against; nothing is decided.
+- **Still running everything as Virtuoso's `dba`.** A scoped, non-`dba` service account for the
+  ingestion/scheduler process hasn't been created, and `store.py`'s `delete_graph` (Graph Store
+  Protocol HTTP DELETE) has not been verified under a restricted account - per
+  `reference_virtuoso_auth_gotchas` (this project's memory), a non-`dba` account may lack
+  DROP/CLEAR privilege and need the `DELETE {...} WHERE {...}` pattern instead (which
+  `registry.py` already uses, but `store.py` does not).
+- **No cron actually installed anywhere.** `cli.py recheck-all` is the correct command to run on a
+  schedule; nothing currently calls it automatically.
+- **Migration of the current production Index's real entries** into this one is still untouched -
+  deliberately deferred per the "Open / deferred decisions" item above.
+- **The ERDERA VP Portal query bug** (duplicate `?resource` in `SELECT DISTINCT`, breaks on
+  Virtuoso) hasn't been reported anywhere upstream yet.

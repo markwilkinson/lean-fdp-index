@@ -1,0 +1,220 @@
+# Frugal FDP Index — architecture & design decisions
+
+*Written for: the ERDERA Data Services Hub team (WP13–15) and anyone maintaining or extending this
+index. Captures the architecture agreed between Mark Wilkinson and Claude on 2026-10-23, including
+the reasoning behind each decision, so the "why" survives even if the people involved don't.*
+
+## Why this exists
+
+The production ERDERA VP FDP Index (the FAIRDataTeam Java reference implementation) requires every
+record to carry `fdp-o:FAIRDataPoint` typing and hard-coded LDP containment triples (`ldp:contains`,
+`ldp:BasicContainer`/`DirectContainer`) before it will ingest anything. That requirement exists only
+because the reference implementation's generic admin UI lets operators invent arbitrary custom
+"child" resource types (`ejp:BioBank`, `PatientRegistry`, `Guideline`...) with no single predictable
+connecting predicate, so its own internal crawler falls back to injecting LDP breadcrumbs it can
+always follow regardless of which "real" predicate was chosen.
+
+The practical cost: **plain DCAT — the vast majority of datasets published in Europe — cannot be
+ingested at all** without a painful translation layer (see `FDP-Index-Proxy` in this user's `/CODE`
+folder, whose HANDOFF.md documents a multi-month saga of registry persistence bugs, cache races,
+and retry storms, entirely caused by having to *fake* a reference-implementation-compatible
+push-ping on behalf of FDPs that were never built to do that).
+
+An audit of the live production Index on 2026-10-23 (see `report/` in this repo) confirmed the scale
+of the problem directly: 8 of 32 registered entries carried zero usable metadata, and 73 of 121
+`dcat:DataService` records were dead.
+
+**The goal:** a minimal, SPARQL-only Index that accepts plain DCAT with no FDP-specific typing or
+LDP requirement; checks liveness itself (pull) instead of relying on the record pinging it (push);
+is mostly self-curating (harshly prunes what stops responding, since re-registration is trivial);
+and reuses the Virtuoso/LDP Docker pattern already used across this user's other projects.
+
+## Key design decisions
+
+### 1. No generic crawler — registration is just `(resource URI, fetch URL)`
+
+Ingestion is one HTTP GET of the whole graph at the given URL, loaded into its own named graph
+(graph IRI = the resource URI). If a publisher's catalog is split across several files, each file
+is registered separately as its own tuple → its own named graph. The link between them (whatever
+predicate the publisher used — `dcat:service`, `dct:hasPart`, anything) already exists as an
+ordinary triple in whichever graph declared it; once both graphs are in the same store, a SPARQL
+query over the union of graphs reconnects them with no traversal code anywhere.
+
+**Adopted as v1, explicitly provisional** — revisit if cross-graph queries prove too awkward once
+there's something real to query against.
+
+### 2. Named-graph shapes will be inconsistent, and that's OK
+
+An early version of this plan assumed most submissions would arrive as one bundled file containing
+a whole Catalog→Dataset→Distribution→DataService tree, based on an audit of the current production
+Index's harvested data. **That assumption was wrong, and it's worth recording why:** almost every
+current entry was authored via the FDP reference implementation's editor, and querying *that*
+software for a single resource returns *only* that resource's own triples — the "everything bundled
+together" shape we saw came from the *old Index's own* pre-assembled `/data` dump, which had already
+done LDP-based crawl-and-bundle work internally before we ever saw it.
+
+Real submissions going forward will be a genuine mix: one file with the whole tree, a lone Dataset
+with nothing else, a Catalog and a related Dataset registered as two separate files, etc. Named
+graphs in the store will therefore hold wildly different combinations of resource types.
+
+Decided this does **not** need a new mechanism: SPARQL queried over the union of graphs (the
+normal/default mode) doesn't care which graph a triple physically lives in, each registration's
+`CLEAR GRAPH` + reload stays cleanly scoped to only what *it* contributed regardless of bundle size,
+and the QC/liveness pass (below) already scans for "whatever DCAT types are present" rather than
+assuming a fixed shape. **The ingestion/QC design must be shape-agnostic from day one** — never
+assume a registration contains any particular combination of resource types. Revisit this decision
+only if real SPARQL query-writing against the mixed shapes turns out to be genuinely awkward.
+
+### 3. `dct:hasPart` replaces LDP as the generic containment convention — in our copy only
+
+Going forward, `dct:hasPart` is the documented convention for "this resource contains a
+non-core-DCAT child" (replacing `ldp:contains`). At ingestion time, the service auto-injects a
+`dct:hasPart` triple (parent → child) whenever it can detect existing parentage via some other
+predicate and `dct:hasPart` isn't already present — purely additive, purely inside our own Virtuoso
+graph.
+
+**This never touches the source FDP's own published data, and never touches the current production
+reference-implementation Index** — so it carries no interoperability risk to either system.
+
+### 4. Public SPARQL endpoint: open, no auth, read-only
+
+Matches Virtuoso's default behavior as long as the anonymous SPARQL role is never granted
+`SPARQL_UPDATE`/INSERT rights — no extra configuration needed, just don't grant it. Acknowledged
+as a real security tradeoff (open to query-based attacks) but accepted as sufficient for now.
+
+### 5. Ingestion/registration is a separate, authenticated, privileged path
+
+Not part of the public SPARQL surface. Protected with a simple API key / Bearer token, the same
+pattern as the current production Index's own API keys.
+
+### 6. QC policy: reject only if seriously broken; otherwise accept with a warning
+
+Severe failures — empty/unparseable harvest, or the registered URI not actually described in the
+fetched graph at all — are rejected outright, nothing is stored. Anything short of that (e.g. some
+individual dead `DataService`(s) inside an otherwise-good bundle) is **accepted**, with the problem
+recorded as a warning in the registry status rather than blocking ingestion.
+
+QC reuses the exact methodology developed for the production-Index audit (`report/` in this repo):
+empty-harvest detection, per-`DataService` liveness check via `endpointURL` (or `landingPage` for
+the `DataService2` convention, per the EJP-RD "algorithmic/plotting service" distinction) with
+`dct:type` captured, and a sanity check that the registered URI is actually a subject in the fetched
+graph.
+
+### 7. Registry is RDF too, in its own public graph — no separate database
+
+One dedicated named graph in the same Virtuoso store holds `uri`, `url`, `status`, `lastChecked`,
+`consecutiveFailures`, and `qcNotes` as plain triples, queryable through the same open SPARQL
+endpoint. This keeps the whole system's operational state inside the one store, minimizing
+deployment footprint.
+
+### 8. Self-curating, harsh pruning — the "ping" replacement
+
+A record that keeps failing its periodic re-check is **deleted outright**, not just flagged.
+Re-registration is trivial, so there's no reason to keep dead weight around waiting for a human
+audit (unlike the production Index today, which required exactly this kind of manual audit to find
+73 dead `DataService`s).
+
+Concrete rule: delete when **either** 3 consecutive failed re-checks **or** more than 7 days since
+the last successful check have accumulated — whichever comes first. Both constants are easily
+tunable later; the daily cron interval is equally adjustable with no architectural impact.
+
+This is the literal replacement for "the record pings the Index": the Index now checks for
+existence itself, pull-based, and prunes itself autonomously.
+
+### 9. Implementation language: Python, not Ruby
+
+This reverses the user's usual stack choice (Ruby/Sinatra, used in `FDP-Index-Proxy`,
+`FDP-Client-Ruby`, `FTR-Ruby`) specifically for this project. Rationale: this is shared
+infrastructure other people may eventually need to maintain, and the user's wider research
+community is predominantly Python — optimizing for successor-readability outweighs stack
+consistency with the user's other, personally-maintained tools. Uses `rdflib` (already proven in
+the production-Index audit for parsing/classification) plus a minimal web framework (Flask or
+FastAPI) for the one authenticated ingestion endpoint. Virtuoso itself is unaffected by this
+choice — it's language-agnostic either way.
+
+## Components
+
+### Storage — Virtuoso
+
+Reuses `/home/osboxes/CODE/new_virtuoso_ldp/docker-compose.yml`'s pattern (`markw/ldp_server_2026`
+image, ports 8890 + 1111, `./database` volume). Two graph categories:
+
+- One named graph per registered resource, graph IRI = the resource URI itself (shapes vary per
+  decision #2 above — expected and fine).
+- One shared registry graph holding registration + status metadata as plain triples (decision #7).
+
+No application-level database — everything is RDF, queryable through the one public endpoint.
+
+### Ingestion/registration service
+
+Python (`rdflib` + Flask/FastAPI). One authenticated endpoint, e.g. `POST /entries` with
+`{uri, url}`, Bearer/API-key protected. Pipeline:
+
+1. Fetch `url` (content-negotiated GET: turtle → json-ld → rdf/xml fallback, timeout).
+2. Parse; reject (severe failure) if empty or unparseable.
+3. Sanity-check the registered URI is actually a subject with triples in the fetched graph; reject
+   (severe failure) if not.
+4. QC pass over any `dcat:DataService` found anywhere in the fetched graph (not assuming it's the
+   only thing there): endpoint liveness + `dct:type` capture. Dead ones found here are a
+   **warning**, not a rejection (decision #6).
+5. Normalization pass: auto-inject missing `dct:hasPart` triples for detected non-core-DCAT
+   parent/child pairs (decision #3, our-copy-only).
+6. On accept (incl. accept-with-warning): `CLEAR GRAPH <uri>` then load triples into `GRAPH <uri>`
+   over the privileged Virtuoso connection (never the public endpoint). Update the registry graph
+   (status, warnings, `consecutiveFailures` reset to 0). Return the QC report to the caller.
+7. On severe-failure reject: return the QC report with an error status; store nothing.
+
+### Periodic re-check scheduler
+
+Daily cron job re-running the *same* ingestion pipeline (steps 1–6 above, same code path, not
+duplicated) for every URI already in the registry graph. On success: update status, reset
+`consecutiveFailures`. On failure: increment `consecutiveFailures`; delete the registration once
+the threshold in decision #8 is crossed.
+
+### What's eliminated entirely
+
+No `fdp-o:FAIRDataPoint`/`r3d:Repository` typing requirement. No `ldp:contains`/`BasicContainer`/
+`DirectContainer` requirement. No push-ping, no FDP-Index-Proxy-style shadow pinger ever needed
+again. No Java reference-implementation app, no admin UI, no SHACL schema editor, no public write
+API beyond the one authenticated ingestion endpoint.
+
+## Development approach
+
+Built and verified in a local sandbox first, not against production, using the already-backed-up
+32-entry dataset in `backup/` (from the 2026-10-23 production-Index audit) as realistic test
+fixtures covering the full range of healthy/dead/bundled/single-resource/partial-failure cases. The
+production Index is not touched by any of this work.
+
+## Verification plan
+
+- Stand up Virtuoso fresh in the sandbox; confirm anonymous SPARQL access is read-only by default.
+- Register a mix of real entries from `backup/`:
+  - A known-healthy bundled one (e.g. `fdp.eatris.eu`) → confirm it lands in Virtuoso, queryable.
+  - A known-empty one (e.g. `fdp.castoredc.com`) → confirm severe-failure rejection, nothing
+    stored.
+  - A known-mixed one with some dead `DataService`s (e.g. the `45.88.81.224:7070` case) → confirm
+    accept-with-warning, not rejection; warning appears in the registry graph.
+  - The same Catalog registered as a single bundle vs. deliberately split into two separate
+    registrations → confirm a SPARQL query spanning both graphs still reconnects them correctly.
+- Simulate repeated re-check failure (point the scheduler at a URL that goes offline) and confirm
+  the record is actually deleted after 3 consecutive failures or 7 days, not just flagged.
+- Confirm the public SPARQL endpoint can query across the registry graph and multiple resource
+  graphs in one query (validates "no crawler, union-graph reconnection").
+
+## Open / deferred decisions
+
+- **Migration of the current 24 healthy production entries into the new store** is deliberately
+  deferred — to be done as part of sandbox testing (re-register fresh from `backup/` vs. a bulk
+  import), not as a production cutover decision made now.
+- **The "no crawler" / per-file-registration model (decision #1)** is adopted provisionally; revisit
+  if it proves awkward in practice.
+- **SKOS non-compliance in the FDP reference implementation.** Flagged by the user (2026-10-24) as
+  a future consideration, not something to act on now: the reference implementation does not
+  follow the DCAT standard's use of SKOS for concept/scheme-typed properties (e.g. `dcat:theme`,
+  which DCAT expects to resolve to a `skos:Concept` within a `skos:ConceptScheme`). Since this
+  index ingests whatever RDF a publisher's own data actually contains rather than re-deriving or
+  validating it, this mostly becomes a QC/reporting question later: should ingestion flag (not
+  reject) resources that use SKOS-typed predicates without proper `skos:Concept`/`skos:ConceptScheme`
+  typing, the way it already flags a dead `DataService` as a warning? No design decision made yet -
+  revisit once there's a concrete need (e.g. a partner publishing proper SKOS-based themes and
+  asking why mismatched ones aren't being caught).

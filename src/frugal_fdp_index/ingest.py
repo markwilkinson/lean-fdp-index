@@ -1,0 +1,42 @@
+from dataclasses import dataclass
+
+import rdflib
+
+from . import fetch, normalize, qc
+
+
+@dataclass
+class IngestResult:
+    verdict: qc.Verdict
+    report: qc.QcReport | None = None
+    error: str | None = None
+    triples_normalized: int = 0
+
+
+def ingest(
+    uri: str,
+    url: str,
+    store,
+    url_checker: qc.UrlChecker = fetch.check_url_liveness,
+) -> IngestResult:
+    try:
+        text, fmt = fetch.fetch_rdf(url)
+    except fetch.FetchError as ex:
+        return IngestResult(verdict=qc.Verdict.REJECT, error=str(ex))
+
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=text, format=fmt)
+    except Exception as ex:
+        return IngestResult(verdict=qc.Verdict.REJECT, error=f"unparseable RDF: {ex}")
+
+    report = qc.run_qc(graph, uri, url_checker)
+    if report.verdict == qc.Verdict.REJECT:
+        return IngestResult(verdict=report.verdict, report=report)
+
+    added = normalize.inject_has_part(graph)
+
+    turtle = graph.serialize(format="turtle")
+    store.put_graph(uri, turtle)
+
+    return IngestResult(verdict=report.verdict, report=report, triples_normalized=added)

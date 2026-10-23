@@ -1,0 +1,12 @@
+services:
+  virtuoso:
+    image: openlink/virtuoso-opensource-7:latest
+    container_name: frugal-fdp-index-sandbox-virtuoso
+    ports:
+      - "18892:8890"
+      - "11113:1111"
+    environment:
+      DBA_PASSWORD: dba
+    volumes:
+      - ./database:/database
+    restart: unless-stopped

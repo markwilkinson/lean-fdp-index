@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      virtuoso:
+        image: openlink/virtuoso-opensource-7:latest
+        env:
+          DBA_PASSWORD: dba
+        ports:
+          - 8890:8890
+          - 1111:1111
+        options: >-
+          --health-cmd "curl -sf http://localhost:8890/sparql?query=SELECT%20%2A%20WHERE%20%7B%3Fs%20%3Fp%20%3Fo%7D%20LIMIT%201"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 30s
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run full test suite (unit + live Virtuoso integration)
+        env:
+          FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL: http://localhost:8890
+          FRUGAL_FDP_INDEX_TEST_VIRTUOSO_PASSWORD: dba
+        run: python -m pytest --cov=frugal_fdp_index --cov-report=term-missing

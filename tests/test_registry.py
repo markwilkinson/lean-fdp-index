@@ -1,0 +1,128 @@
+import datetime
+from unittest.mock import Mock
+
+from frugal_fdp_index import registry
+from frugal_fdp_index.qc import QcReport, Verdict
+
+NOW = datetime.datetime(2026, 10, 23, 12, 0, 0)
+
+
+def test_entry_to_graph_includes_core_fields():
+    entry = registry.RegistryEntry(
+        uri="https://example.org/catalog/1",
+        url="https://example.org/dump.ttl",
+        status="accept_with_warning",
+        consecutive_failures=1,
+        last_checked=NOW,
+        last_success=NOW,
+        warnings=["DataService x is dead"],
+    )
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert str(subj) == entry.uri
+    assert (subj, registry.FRUGAL.registeredUrl, None) in g
+    assert (subj, registry.FRUGAL.status, None) in g
+    assert len(list(g.objects(subj, registry.FRUGAL.warning))) == 1
+
+
+def test_entry_to_graph_omits_unset_timestamps():
+    entry = registry.RegistryEntry(uri="https://example.org/1", url="https://example.org/1.ttl")
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert not list(g.objects(subj, registry.FRUGAL.lastChecked))
+    assert not list(g.objects(subj, registry.FRUGAL.lastSuccess))
+
+
+def test_upsert_entry_scopes_delete_and_insert_to_registry_graph():
+    store = Mock()
+    entry = registry.RegistryEntry(uri="https://example.org/catalog/1", url="https://example.org/1.ttl")
+
+    registry.upsert_entry(store, entry)
+
+    store.sparql_update.assert_called_once()
+    update = store.sparql_update.call_args.args[0]
+    assert registry.REGISTRY_GRAPH in update
+    assert "DELETE WHERE" in update
+    assert "INSERT DATA" in update
+    assert "https://example.org/catalog/1" in update
+
+
+def test_remove_entry_deletes_only_that_subject():
+    store = Mock()
+
+    registry.remove_entry(store, "https://example.org/catalog/1")
+
+    update = store.sparql_update.call_args.args[0]
+    assert "<https://example.org/catalog/1> ?p ?o" in update
+    assert registry.REGISTRY_GRAPH in update
+
+
+def _sparql_results(rows):
+    return {"results": {"bindings": rows}}
+
+
+def _binding(**kv):
+    return {k: {"value": v} for k, v in kv.items()}
+
+
+def test_get_entry_returns_none_when_not_registered():
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+
+    assert registry.get_entry(store, "https://example.org/missing") is None
+
+
+def test_get_entry_reconstructs_all_fields():
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([
+        _binding(p=str(registry.FRUGAL.registeredUrl), o="https://example.org/1.ttl"),
+        _binding(p=str(registry.FRUGAL.status), o="accept_with_warning"),
+        _binding(p=str(registry.FRUGAL.consecutiveFailures), o="2"),
+        _binding(p=str(registry.FRUGAL.lastChecked), o=NOW.isoformat()),
+        _binding(p=str(registry.FRUGAL.lastSuccess), o=NOW.isoformat()),
+        _binding(p=str(registry.FRUGAL.warning), o="DataService x is dead"),
+    ])
+
+    entry = registry.get_entry(store, "https://example.org/catalog/1")
+
+    assert entry.uri == "https://example.org/catalog/1"
+    assert entry.url == "https://example.org/1.ttl"
+    assert entry.status == "accept_with_warning"
+    assert entry.consecutive_failures == 2
+    assert entry.last_checked == NOW
+    assert entry.last_success == NOW
+    assert entry.warnings == ["DataService x is dead"]
+
+
+def test_list_entries_queries_distinct_subjects_then_fetches_each(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([
+        _binding(uri="https://example.org/1"),
+        _binding(uri="https://example.org/2"),
+    ])
+    mocker.patch(
+        "frugal_fdp_index.registry.get_entry",
+        side_effect=lambda s, u: registry.RegistryEntry(uri=u, url=u + ".ttl"),
+    )
+
+    entries = registry.list_entries(store)
+
+    assert [e.uri for e in entries] == ["https://example.org/1", "https://example.org/2"]
+
+
+def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
+    store = Mock()
+    mock_upsert = mocker.patch("frugal_fdp_index.registry.upsert_entry")
+    report = QcReport(verdict=Verdict.ACCEPT_WITH_WARNING, reason="1 dead", warnings=["w"])
+
+    entry = registry.upsert_on_success(store, "https://example.org/1", "https://example.org/1.ttl", report, NOW)
+
+    assert entry.consecutive_failures == 0
+    assert entry.last_success == NOW
+    assert entry.status == "accept_with_warning"
+    assert entry.warnings == ["w"]
+    mock_upsert.assert_called_once_with(store, entry)

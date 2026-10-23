@@ -1,0 +1,76 @@
+import datetime
+from unittest.mock import Mock
+
+from frugal_fdp_index import scheduler
+from frugal_fdp_index.qc import QcReport, Verdict
+from frugal_fdp_index.registry import RegistryEntry
+
+NOW = datetime.datetime(2026, 10, 23, 12, 0, 0)
+
+
+def test_should_delete_after_three_consecutive_failures():
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=3, last_success=NOW)
+    assert scheduler.should_delete(entry, NOW) is True
+
+
+def test_should_not_delete_after_two_consecutive_failures():
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=2, last_success=NOW)
+    assert scheduler.should_delete(entry, NOW) is False
+
+
+def test_should_delete_after_eight_days_since_last_success():
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=1, last_success=NOW - datetime.timedelta(days=8))
+    assert scheduler.should_delete(entry, NOW) is True
+
+
+def test_should_not_delete_after_exactly_seven_days():
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=1, last_success=NOW - datetime.timedelta(days=7))
+    assert scheduler.should_delete(entry, NOW) is False
+
+
+def test_recheck_entry_resets_failures_on_success(mocker):
+    mocker.patch(
+        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        return_value=Mock(verdict=Verdict.ACCEPT, report=QcReport(verdict=Verdict.ACCEPT, reason="ok")),
+    )
+    mock_upsert = mocker.patch("frugal_fdp_index.scheduler.registry.upsert_on_success")
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=2)
+    store = Mock()
+
+    action = scheduler.recheck_entry(entry, store, NOW)
+
+    assert action == "kept"
+    mock_upsert.assert_called_once_with(store, "u", "x", mock_upsert.call_args.args[3], NOW)
+    store.delete_graph.assert_not_called()
+
+
+def test_recheck_entry_deletes_after_third_consecutive_failure(mocker):
+    mocker.patch(
+        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        return_value=Mock(verdict=Verdict.REJECT, report=None),
+    )
+    mocker.patch("frugal_fdp_index.scheduler.registry.remove_entry")
+    entry = RegistryEntry(uri="https://dead.example/", url="x", consecutive_failures=2, last_success=NOW)
+    store = Mock()
+
+    action = scheduler.recheck_entry(entry, store, NOW)
+
+    assert action == "deleted"
+    assert entry.consecutive_failures == 3
+    store.delete_graph.assert_called_once_with("https://dead.example/")
+
+
+def test_recheck_entry_keeps_after_first_failure(mocker):
+    mocker.patch(
+        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        return_value=Mock(verdict=Verdict.REJECT, report=None),
+    )
+    mocker.patch("frugal_fdp_index.scheduler.registry.upsert_entry")
+    entry = RegistryEntry(uri="u", url="x", consecutive_failures=0, last_success=NOW)
+    store = Mock()
+
+    action = scheduler.recheck_entry(entry, store, NOW)
+
+    assert action == "kept"
+    assert entry.consecutive_failures == 1
+    store.delete_graph.assert_not_called()

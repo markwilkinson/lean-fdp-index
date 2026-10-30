@@ -1,0 +1,37 @@
+#!/bin/sh
+set -e
+
+# Cron jobs run in a minimal environment, not the container's own - write the actual
+# LEAN_FDP_INDEX_* values (whatever docker-compose's environment:/env_file: actually
+# injected) as cron's own native NAME=value lines directly into the crontab, rather
+# than a sourced shell snippet. Confirmed live this matters: a `. file && cmd` snippet
+# of plain (non-exported) `KEY=value` lines looked fine under `docker exec` - which
+# injects the container's own env into whatever you exec into it, masking the bug -
+# but the real cron daemon has no such injection, so the spawned job never actually
+# saw the vars and crashed with a KeyError the first time it fired for real. Cron's
+# own env-line syntax has no such export step to miss, and no shell-requoting of the
+# secret values either. 0600, root-owned - cron's daemon (which reads this as root)
+# needs nothing more, and this is the only place the Virtuoso password/API key sit in
+# cleartext inside the image.
+{
+    printenv | grep '^LEAN_FDP_INDEX_'
+    echo 'SHELL=/bin/sh'
+    echo 'PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/bin'
+    echo '0 2 * * * lean lean-fdp-index recheck-all >> /var/log/cron.log 2>&1'
+} > /etc/cron.d/lean-fdp-index-recheck
+chmod 0600 /etc/cron.d/lean-fdp-index-recheck
+
+cron
+tail -F /var/log/cron.log &
+
+# Drop from root to the unprivileged `lean` user before exec'ing the actual server -
+# same gosu-drop pattern Severance's entrypoints use, for the same reason (clean
+# process tree, no TTY issues). `cron`'s own daemon (started above) keeps running as
+# root in the background - inherent to how cron works, not avoidable without a
+# different job runner - but every job IT spawns runs as `lean` via the /etc/cron.d
+# 6-field syntax, and the long-lived foreground server never runs as root at all.
+# --no-control-socket: gunicorn 26's runtime-control Unix socket (for `gunicornc`)
+# defaults to a path under the CWD, which `lean` can't write to (and which we have no
+# use for - nothing here ever calls `gunicornc`) - disabled outright rather than just
+# making the directory writable, since it's a local management surface we don't use.
+exec gosu lean gunicorn --bind "0.0.0.0:${PORT:-5055}" --workers 2 --no-control-socket lean_fdp_index.wsgi:app

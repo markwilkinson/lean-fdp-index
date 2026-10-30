@@ -1,0 +1,87 @@
+services:
+
+  virtuoso:
+    image: openlink/virtuoso-opensource-7:latest
+    restart: always
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+      - CHOWN
+      - FOWNER
+      - SETUID
+      - SETGID
+    mem_limit: 1g
+    cpus: 2
+    environment:
+      DBA_PASSWORD: ${VIRTUOSO_DBA_PASSWORD}
+    volumes:
+      - virtuoso-db:/database
+    networks:
+      - backend
+    # No `ports:` - deliberately unreachable from the host/internet. Still running
+    # everything as Virtuoso's `dba` (ARCHITECTURE.md punch list item - a scoped,
+    # non-dba service account for the Index app is still a known, deferred gap, not
+    # addressed by this deployment).
+
+  index:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        LEAN_FDP_INDEX_VERSION: ${LEAN_FDP_INDEX_VERSION:-0.0.0}
+    restart: always
+    depends_on:
+      - virtuoso
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      # cron's daemon (started by entrypoint.sh, stays root) needs these to switch to
+      # the `lean` user when it spawns the recheck-all job via /etc/cron.d. Nothing
+      # else: entrypoint.sh writes the crontab file as root for root (chmod only, no
+      # chown needed), and nothing here ever touches a mounted volume, unlike
+      # Severance's external component.
+      - SETUID
+      - SETGID
+    mem_limit: 512m
+    cpus: 1
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    env_file: .env
+    environment:
+      - LEAN_FDP_INDEX_VIRTUOSO_URL=http://virtuoso:8890
+    networks:
+      - backend
+    # No `ports:` - only the proxy reaches this, over `backend`.
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    restart: always
+    depends_on:
+      - virtuoso
+      - index
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    cpus: 1
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${PUBLIC_PORT:-80}:8080"
+    networks:
+      - backend
+    # Plain HTTP - TLS is terminated upstream of this host, same assumption
+    # Severance's own containers make.
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  virtuoso-db:

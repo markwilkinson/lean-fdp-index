@@ -61,10 +61,25 @@ python3 -m lean_fdp_index.wsgi
 # into the page's "API key" field first - it's required for register/ping/delete, not for listing.
 ```
 
-## Status (end of day, 2026-10-24)
+## Deploying
 
-Built, tested (70 passing tests, CI green), and verified live against a real sandbox Virtuoso and
-real ERDERA FDPs - see ARCHITECTURE.md's "Open / deferred decisions" for the full punch list.
-Not yet done: an actual deployment target/server, a scoped non-`dba` Virtuoso service account (the
-DROP/CLEAR privilege question is still unverified for a restricted account), cron actually wired up
-anywhere, and migrating the current production Index's real entries into this one.
+```sh
+cd deploy
+cp env_template .env   # fill in real secrets - see comments in the file
+docker compose up -d
+# http://<host>:${PUBLIC_PORT:-80}/        -> admin UI
+# http://<host>:${PUBLIC_PORT:-80}/sparql  -> public, anonymous, read-only SPARQL
+```
+
+Three hardened containers (`virtuoso`, `index`, `proxy`) - see ARCHITECTURE.md decision #12 for
+the full security posture (capability drops, the nginx allowlist that keeps Virtuoso's privileged
+`-auth` endpoints off the public internet, and the cron setup). TLS is assumed to be terminated
+upstream of this host, not inside the stack.
+
+## Status (last updated 2026-10-30)
+
+Built, tested (84 passing tests, CI green), and verified live against a real sandbox Virtuoso, real
+ERDERA FDPs, and (2026-10-30) a full hardened Docker deployment with cron actually running inside
+the container - see ARCHITECTURE.md's punch list for what's still open. Not yet done: an actual
+deployment *host* to run this on, and a scoped non-`dba` Virtuoso service account (the DROP/CLEAR
+privilege question is still unverified for a restricted account) - both deliberately deferred.

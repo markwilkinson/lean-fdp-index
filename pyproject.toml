@@ -18,6 +18,9 @@ dev = [
     "pytest-mock>=3.10",
     "pytest-cov>=5.0",
 ]
+deploy = [
+    "gunicorn>=22",
+]
 
 [build-system]
 requires = ["setuptools>=68"]

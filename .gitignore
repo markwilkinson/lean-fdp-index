@@ -16,3 +16,6 @@ report/
 # Virtuoso sandbox runtime state - binary DB files, not source. docker-compose recreates
 # this directory on `up` if it's missing.
 sandbox/database/
+
+# Deployment secrets - deploy/env_template is the tracked example.
+**/.env

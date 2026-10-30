@@ -347,19 +347,59 @@ sandbox's own privileged Digest-auth connection.
   non-core resource types** (`BioBank`, `PatientRegistry`...) - deliberately out of scope so far,
   see decision #9's last bullet.
 
-## Punch list before this can run anywhere real (end of day, 2026-10-24)
+### 12. Deployment: Docker Compose, hardened per-service, nginx allowlists Virtuoso's public surface
 
-- **No deployment target chosen yet.** The user is looking for a server to run this on for
-  partners to test against; nothing is decided.
-- **Still running everything as Virtuoso's `dba`.** A scoped, non-`dba` service account for the
-  ingestion/scheduler process hasn't been created, and `store.py`'s `delete_graph` (Graph Store
-  Protocol HTTP DELETE) has not been verified under a restricted account - per
+Added 2026-10-30. Three services (`deploy/docker-compose.yml`, built image from the repo-root
+`Dockerfile`): `virtuoso` (no published ports - unreachable from the host/internet),
+`index` (this app + cron, also no published ports), `proxy` (nginx, the only service with a
+published port). All three run `security_opt: no-new-privileges:true` and `cap_drop: ALL`, with
+only the specific capabilities each actually needs added back - verified live, not guessed:
+`virtuoso` needs `DAC_OVERRIDE`/`CHOWN`/`FOWNER`/`SETUID`/`SETGID` (its own vendor entrypoint fails
+without them); `index` needs only `SETUID`/`SETGID` (for cron's root daemon to drop to `lean` when
+spawning the recheck-all job); `proxy` (the `nginxinc/nginx-unprivileged` image) needs nothing
+added back at all. Matches the hardening posture of Severance's own Dockerfiles (plain public base
+images, pinned UID-1000 non-root app user, gosu to drop root→app cleanly) - see `Dockerfile` and
+`deploy/entrypoint.sh`.
+
+Virtuoso serves its anonymous `/sparql` and its privileged `/sparql-auth`/
+`/sparql-graph-crud-auth` on the same port (decision #4's accepted tradeoff) - `proxy`'s
+`nginx.conf` is a default-deny allowlist, not a blocklist: only `location = /sparql` is forwarded
+to Virtuoso; everything else (including the `-auth` paths) falls through to `index` instead, which
+has no routes for them and 404s. The `-auth` endpoints are reachable only from the `index`
+container itself, over the internal-only `backend` Docker network. TLS is terminated upstream of
+this host (plain HTTP inside the stack), matching Severance's own containers' assumption.
+
+Real cron, not a sourced-env-file trick: cron jobs run in a near-empty environment, not the
+container's own, so `entrypoint.sh` writes the real `LEAN_FDP_INDEX_*` values as cron's own native
+`NAME=value` lines directly into `/etc/cron.d/lean-fdp-index-recheck` at container startup (when
+the real secrets are available) rather than a `. file && cmd` shell snippet. That snippet approach
+was tried first and looked correct under `docker exec` - which injects the container's own defined
+environment into anything you exec into it, masking the bug - but failed for real the first time
+cron actually fired the job itself (`KeyError: LEAN_FDP_INDEX_VIRTUOSO_URL`, since a sourced plain
+`KEY=value` line sets a shell variable, not an *exported* one, so the spawned child process never
+saw it). Fixed and reconfirmed via a genuine live-fire test (temporarily `* * * * *`, waited for an
+automatic, unprompted run, reverted to the real `0 2 * * *`) - this is exactly the class of bug a
+manual dry run cannot catch.
+
+## Punch list before this can run anywhere real (last updated 2026-10-30)
+
+- **No deployment target (host) chosen yet.** The deployment artifacts now exist and are verified
+  (decision #12), but the user is still looking for an actual server to run them on for partners
+  to test against.
+- **Still running everything as Virtuoso's `dba`.** Unchanged - a scoped, non-`dba` service account
+  for the ingestion/scheduler process hasn't been created, and `store.py`'s `delete_graph` (Graph
+  Store Protocol HTTP DELETE) has not been verified under a restricted account - per
   `reference_virtuoso_auth_gotchas` (this project's memory), a non-`dba` account may lack
   DROP/CLEAR privilege and need the `DELETE {...} WHERE {...}` pattern instead (which
-  `registry.py` already uses, but `store.py` does not).
-- **No cron actually installed anywhere.** `cli.py recheck-all` is the correct command to run on a
-  schedule; nothing currently calls it automatically.
+  `registry.py` already uses, but `store.py` does not). The 2026-10-30 deployment deliberately did
+  not address this - see `deploy/env_template`.
+- ~~No cron actually installed anywhere.~~ **Done 2026-10-30** - decision #12.
 - **Migration of the current production Index's real entries** into this one is still untouched -
   deliberately deferred per the "Open / deferred decisions" item above.
-- **The ERDERA VP Portal query bug** (duplicate `?resource` in `SELECT DISTINCT`, breaks on
-  Virtuoso) hasn't been reported anywhere upstream yet.
+- ~~The ERDERA VP Portal query bug~~ **Fixed and reported upstream 2026-10-30** - the duplicate
+  `?resource` in `SELECT DISTINCT` (confirmed live: Virtuoso error `SQ149`, broke both
+  `vp_level1_query.sparql` and `vp_level2_query.sparql` outright) plus a second bug found alongside
+  it (`?resourceHomepage`/`?resourceHomePage` case mismatch, silently dropped the homepage field).
+  Fixed in `ERDERA/WP13.3_document_based_fdp#1`; verified live that the fixed queries actually
+  discover both an existing registered FDP and a freshly-registered `dcat:DataService` ingested
+  through this project's own pipeline.

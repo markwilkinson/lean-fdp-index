@@ -286,6 +286,21 @@ paginated list, re-check, and delete (including confirming the deleted entry's *
 actually gone, not just its registry entry) all exercised end-to-end over real HTTP against a real
 Virtuoso instance.
 
+**Extended same day, after decision #1's traversal/splitting revision:** each registered entry now
+also caches a human-readable resource type (`ingest._type_of` - the entity's own core DCAT type, or
+`fdp:FAIRDataPoint` as a fallback for a reference-implementation root, which typically carries
+neither), shown as its own Type column - the same "cache it in the registry so the listing UI
+doesn't need a second query per entry" reasoning as the existing title cache. The register form's
+status line now lists each warning/notice/unreachable-discovery-failure individually (with the
+failing URI and reason) instead of a bare verdict - the admin UI previously discarded this detail
+even though the API already returned it, confirmed live after a user registering the real Duchenne
+FDP through the UI saw no failure report at all for its 4 dead pointers. The page itself was
+restyled using the palette/shadow/button tokens from the `templatemo_633_celadon` design template
+(placed in `static/`, not committed - see `.gitignore`), with rows alternating between a flat and a
+sunken background for readability, and a small logo mark ("Convergent Signal": independent records,
+each a different size, each with one line to a shared hub - chosen over two other directions after
+live comparison) added to the header and wired up as the page's favicon.
+
 ## Components
 
 ### Storage — Virtuoso

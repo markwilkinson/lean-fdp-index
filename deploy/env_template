@@ -20,4 +20,4 @@ LEAN_FDP_INDEX_PUBLIC_PORT=80
 
 # Image tag / OCI label for the Index app build - cosmetic (visible in
 # `docker inspect`), not required.
-LEAN_FDP_INDEX_VERSION=0.0.0
+LEAN_FDP_INDEX_VERSION=0.2.0

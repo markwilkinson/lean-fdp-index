@@ -28,10 +28,10 @@ COPY pyproject.toml ./
 COPY src/ ./src/
 RUN pip install --no-cache-dir ".[deploy]"
 
-ARG LEAN_FDP_INDEX_VERSION=0.0.0
+ARG LEAN_FDP_INDEX_VERSION=0.2.0
 LABEL org.opencontainers.image.title="lean-fdp-index" \
       org.opencontainers.image.version="${LEAN_FDP_INDEX_VERSION}" \
-      org.opencontainers.image.description="Lean FDP Index: minimal FAIR Data Point Index for the ERDERA Virtual Platform"
+      org.opencontainers.image.description="Lean FDP Index: minimal, SPARQL-only FAIR Data Point Index"
 
 # The real /etc/cron.d/lean-fdp-index-recheck (see decision #8/the periodic re-check
 # scheduler in ARCHITECTURE.md) is written by entrypoint.sh at container startup, not

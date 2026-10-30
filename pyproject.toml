@@ -1,7 +1,7 @@
 [project]
 name = "lean-fdp-index"
-version = "0.1.0"
-description = "Minimal, SPARQL-only FAIR Data Point Index for the ERDERA Virtual Platform"
+version = "0.2.0"
+description = "Minimal, SPARQL-only FAIR Data Point Index"
 requires-python = ">=3.10"
 dependencies = [
     "rdflib>=7.0",

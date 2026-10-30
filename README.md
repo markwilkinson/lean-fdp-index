@@ -30,7 +30,7 @@ python3 -m pytest --cov=lean_fdp_index --cov-report=term-missing   # with covera
 
 One test (`tests/test_store.py::test_against_real_virtuoso`) is marked `integration` and talks
 to a real Virtuoso instance instead of mocking HTTP calls. It skips itself automatically unless
-`lean_FDP_INDEX_TEST_VIRTUOSO_URL` (and optionally `lean_FDP_INDEX_TEST_VIRTUOSO_PASSWORD`) is
+`LEAN_FDP_INDEX_TEST_VIRTUOSO_URL` (and optionally `LEAN_FDP_INDEX_TEST_VIRTUOSO_PASSWORD`) is
 set to a running instance. CI runs the full suite, including this one, against a real Virtuoso
 service container on every push.
 
@@ -44,8 +44,8 @@ realistic fixtures, covering known-healthy, known-empty, and known-mixed-health 
 # bring up a sandbox Virtuoso (see sandbox/docker-compose.yml)
 cd sandbox && docker compose up -d && cd ..
 
-export lean_FDP_INDEX_VIRTUOSO_URL="http://localhost:18892"
-export lean_FDP_INDEX_VIRTUOSO_PASSWORD="dba"
+export LEAN_FDP_INDEX_VIRTUOSO_URL="http://localhost:18892"
+export LEAN_FDP_INDEX_VIRTUOSO_PASSWORD="dba"
 
 # register one resource
 python3 -m lean_fdp_index.cli register "<uri>" "<fetch-url>"
@@ -54,7 +54,7 @@ python3 -m lean_fdp_index.cli register "<uri>" "<fetch-url>"
 python3 -m lean_fdp_index.cli recheck-all
 
 # or run the HTTP registration endpoint itself
-export lean_FDP_INDEX_API_KEY="dev-key"
+export LEAN_FDP_INDEX_API_KEY="dev-key"
 python3 -m lean_fdp_index.wsgi   # POST /entries, Bearer dev-key
 ```
 

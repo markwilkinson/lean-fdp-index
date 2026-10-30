@@ -2,7 +2,7 @@ README.md
 
 # Lean FDP Index
 
-[![CI](https://github.com/markwilkinson/frugal-fdp-index/actions/workflows/ci.yml/badge.svg)](https://github.com/markwilkinson/frugal-fdp-index/actions/workflows/ci.yml)
+[![CI](https://github.com/markwilkinson/lean-fdp-index/actions/workflows/ci.yml/badge.svg)](https://github.com/markwilkinson/lean-fdp-index/actions/workflows/ci.yml)
 
 A minimal, SPARQL-only FAIR Data Point Index for the ERDERA Virtual Platform. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for the full design, the reasoning behind every decision, and
@@ -25,12 +25,12 @@ python3 -m pip install -e ".[dev]"
 ```sh
 python3 -m pytest                          # fast unit tests only (default)
 python3 -m pytest -m "not integration"     # same, explicit
-python3 -m pytest --cov=frugal_fdp_index --cov-report=term-missing   # with coverage
+python3 -m pytest --cov=lean_fdp_index --cov-report=term-missing   # with coverage
 ```
 
 One test (`tests/test_store.py::test_against_real_virtuoso`) is marked `integration` and talks
 to a real Virtuoso instance instead of mocking HTTP calls. It skips itself automatically unless
-`FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL` (and optionally `FRUGAL_FDP_INDEX_TEST_VIRTUOSO_PASSWORD`) is
+`lean_FDP_INDEX_TEST_VIRTUOSO_URL` (and optionally `lean_FDP_INDEX_TEST_VIRTUOSO_PASSWORD`) is
 set to a running instance. CI runs the full suite, including this one, against a real Virtuoso
 service container on every push.
 
@@ -44,18 +44,18 @@ realistic fixtures, covering known-healthy, known-empty, and known-mixed-health 
 # bring up a sandbox Virtuoso (see sandbox/docker-compose.yml)
 cd sandbox && docker compose up -d && cd ..
 
-export FRUGAL_FDP_INDEX_VIRTUOSO_URL="http://localhost:18892"
-export FRUGAL_FDP_INDEX_VIRTUOSO_PASSWORD="dba"
+export lean_FDP_INDEX_VIRTUOSO_URL="http://localhost:18892"
+export lean_FDP_INDEX_VIRTUOSO_PASSWORD="dba"
 
 # register one resource
-python3 -m frugal_fdp_index.cli register "<uri>" "<fetch-url>"
+python3 -m lean_fdp_index.cli register "<uri>" "<fetch-url>"
 
 # re-run the ingest pipeline for everything already registered (the cron body)
-python3 -m frugal_fdp_index.cli recheck-all
+python3 -m lean_fdp_index.cli recheck-all
 
 # or run the HTTP registration endpoint itself
-export FRUGAL_FDP_INDEX_API_KEY="dev-key"
-python3 -m frugal_fdp_index.wsgi   # POST /entries, Bearer dev-key
+export lean_FDP_INDEX_API_KEY="dev-key"
+python3 -m lean_fdp_index.wsgi   # POST /entries, Bearer dev-key
 ```
 
 ## Status (end of day, 2026-10-24)

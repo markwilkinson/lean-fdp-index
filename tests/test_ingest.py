@@ -16,6 +16,25 @@ TURTLE = """
     dcat:endpointURL <https://example.org/service/1/endpoint> .
 """
 
+# A Catalog whose dcat:dataset points at a URI with NO triples of its own in this
+# document - a reference-implementation-style pointer, not a bundle.
+CATALOG_WITH_POINTER = """
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+<https://example.org/catalog/1> a dcat:Catalog ;
+    dct:title "Test Catalog" ;
+    dcat:dataset <https://example.org/dataset/1> .
+"""
+
+DATASET_DOCUMENT = """
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+<https://example.org/dataset/1> a dcat:Dataset ;
+    dct:title "Test Dataset" .
+"""
+
 
 def _mock_store():
     store = Mock()
@@ -31,10 +50,30 @@ def test_accept_path_loads_into_store(mocker):
 
     assert result.verdict == qc.Verdict.ACCEPT
     assert result.title == "Test Catalog"
-    store.put_graph.assert_called_once()
-    called_uri, called_turtle = store.put_graph.call_args.args
-    assert called_uri == "https://example.org/catalog/1"
-    assert "service/1" in called_turtle
+    called_uris = [call.args[0] for call in store.put_graph.call_args_list]
+    assert called_uris == ["https://example.org/catalog/1", "https://example.org/service/1"]
+
+
+def test_bundled_dataservice_is_split_into_its_own_graph(mocker):
+    """The DataService in TURTLE is already described inline (bundled) - no extra
+    fetch needed, but it still gets its own named graph + registry entry (decision #1/
+    #3, revised 2026-10-30), duplicating its slice of the data."""
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    store = _mock_store()
+    checker = lambda u: (True, "HTTP 200")
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store, checker)
+
+    assert len(result.discovered) == 1
+    assert result.discovered[0].uri == "https://example.org/service/1"
+    assert result.discovered[0].title == "Test Service"
+
+    service_call = next(c for c in store.put_graph.call_args_list if c.args[0] == "https://example.org/service/1")
+    assert "Test Service" in service_call.args[1]
+    # Catalog's own stored document is unreduced - still contains the full original,
+    # including the now-also-split-out service.
+    catalog_call = next(c for c in store.put_graph.call_args_list if c.args[0] == "https://example.org/catalog/1")
+    assert "service/1" in catalog_call.args[1]
 
 
 def test_accept_with_warning_still_loads_into_store(mocker):
@@ -45,7 +84,53 @@ def test_accept_with_warning_still_loads_into_store(mocker):
     result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store, checker)
 
     assert result.verdict == qc.Verdict.ACCEPT_WITH_WARNING
-    store.put_graph.assert_called_once()
+    assert store.put_graph.call_count == 2
+
+
+def test_pointer_to_undescribed_uri_is_fetched_separately(mocker):
+    fetches = {
+        "https://example.org/catalog/1": (CATALOG_WITH_POINTER, "turtle"),
+        "https://example.org/dataset/1": (DATASET_DOCUMENT, "turtle"),
+    }
+    mock_fetch = mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", side_effect=lambda u: fetches[u])
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert mock_fetch.call_count == 2
+    mock_fetch.assert_any_call("https://example.org/catalog/1")
+    mock_fetch.assert_any_call("https://example.org/dataset/1")
+
+    called_uris = {c.args[0] for c in store.put_graph.call_args_list}
+    assert called_uris == {"https://example.org/catalog/1", "https://example.org/dataset/1"}
+
+    assert len(result.discovered) == 1
+    assert result.discovered[0].uri == "https://example.org/dataset/1"
+    assert result.discovered[0].verdict == qc.Verdict.ACCEPT
+
+    # The cross-document link is normalized the same way as an in-document one -
+    # decision #3's dct:hasPart convention, now also applied across traversal fetches.
+    catalog_call = next(c for c in store.put_graph.call_args_list if c.args[0] == "https://example.org/catalog/1")
+    assert "hasPart" in catalog_call.args[1]
+
+
+def test_traversal_skips_a_failed_child_without_failing_the_parent(mocker):
+    fetches = {"https://example.org/catalog/1": (CATALOG_WITH_POINTER, "turtle")}
+    mocker.patch(
+        "lean_fdp_index.ingest.fetch.fetch_rdf",
+        side_effect=lambda u: fetches[u] if u in fetches else (_ for _ in ()).throw(
+            fetch.FetchError("could not retrieve RDF: connection refused")
+        ),
+    )
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert result.verdict == qc.Verdict.ACCEPT
+    assert len(result.discovered) == 1
+    assert result.discovered[0].uri == "https://example.org/dataset/1"
+    assert result.discovered[0].verdict == qc.Verdict.REJECT
+    assert "connection refused" in result.discovered[0].reason
 
 
 def test_severe_failure_never_touches_store(mocker):

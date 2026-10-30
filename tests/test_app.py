@@ -3,6 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from lean_fdp_index.app import create_app
+from lean_fdp_index.ingest import EntityResult
 from lean_fdp_index.qc import DataServiceCheck, QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
 
@@ -34,10 +35,14 @@ def test_missing_fields_is_bad_request(client):
     assert r.status_code == 400
 
 
-def test_accept_returns_201_and_writes_registry(client, mocker):
+def test_accept_returns_201(client, mocker):
+    """ingest() owns its own registry writes now (for itself and anything it
+    discovers) - the route itself no longer touches the registry directly."""
     report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
-    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_registry = mocker.patch("lean_fdp_index.app.registry.upsert_on_success")
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
+    )
 
     r = client.post(
         "/entries",
@@ -47,14 +52,64 @@ def test_accept_returns_201_and_writes_registry(client, mocker):
 
     assert r.status_code == 201
     assert r.get_json()["verdict"] == "accept"
-    mock_registry.assert_called_once()
-    assert mock_registry.call_args.args[1:3] == ("https://example.org/1", "https://example.org/1")
+    assert r.get_json()["discovered"] == 0
 
 
-def test_reject_returns_422_and_does_not_touch_registry(client, mocker):
+def test_accept_reports_discovered_entity_count(client, mocker):
+    report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
+    discovered = [
+        EntityResult(uri="https://x/a", url="https://x/a", verdict=Verdict.ACCEPT),
+        EntityResult(uri="https://x/b", url="https://x/b", verdict=Verdict.ACCEPT_WITH_WARNING),
+        EntityResult(uri="https://x/c", url="https://x/c", verdict=Verdict.ACCEPT),
+    ]
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=discovered),
+    )
+
+    r = client.post(
+        "/entries",
+        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
+        headers={"Authorization": "Bearer test-key"},
+    )
+
+    assert r.get_json()["discovered"] == 3
+    assert r.get_json()["discovery_failures"] == []
+
+
+def test_accept_separates_discovery_failures_from_discovered_count(client, mocker):
+    """A dead/unreachable traversal target (e.g. a stale pointer in the source FDP's
+    own data, like the real Duchenne FDP's dangling dataservice/ URIs found live)
+    shouldn't silently inflate the discovered count or disappear without a trace."""
+    report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
+    discovered = [
+        EntityResult(uri="https://x/a", url="https://x/a", verdict=Verdict.ACCEPT),
+        EntityResult(
+            uri="https://x/dead", url="https://x/dead", verdict=Verdict.REJECT, reason="HTTP 404"
+        ),
+    ]
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=discovered),
+    )
+
+    r = client.post(
+        "/entries",
+        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
+        headers={"Authorization": "Bearer test-key"},
+    )
+
+    body = r.get_json()
+    assert body["discovered"] == 1
+    assert body["discovery_failures"] == [{"uri": "https://x/dead", "reason": "HTTP 404"}]
+
+
+def test_reject_returns_422(client, mocker):
     report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
-    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_registry = mocker.patch("lean_fdp_index.app.registry.upsert_on_success")
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
+    )
 
     r = client.post(
         "/entries",
@@ -64,7 +119,6 @@ def test_reject_returns_422_and_does_not_touch_registry(client, mocker):
 
     assert r.status_code == 422
     assert r.get_json()["verdict"] == "reject"
-    mock_registry.assert_not_called()
 
 
 def test_accept_with_warning_returns_201_with_warnings_listed(client, mocker):
@@ -74,7 +128,10 @@ def test_accept_with_warning_returns_201_with_warnings_listed(client, mocker):
         dataservice_checks=[DataServiceCheck("https://x/ds", [], "endpointURL", "https://x/ds", False, "HTTP 404")],
         warnings=["DataService https://x/ds is dead: HTTP 404"],
     )
-    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
+    )
 
     r = client.post(
         "/entries",

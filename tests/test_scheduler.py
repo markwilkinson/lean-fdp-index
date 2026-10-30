@@ -29,7 +29,10 @@ def test_should_not_delete_after_exactly_seven_days():
 
 
 def test_recheck_entry_resets_failures_on_success(mocker):
-    mocker.patch(
+    """ingest() now owns its own registry upserts (for entry itself and anything it
+    discovers) - scheduler.recheck_entry no longer calls registry.upsert_on_success
+    directly, just passes `now` through so ingest()'s own upsert is deterministic."""
+    mock_ingest = mocker.patch(
         "lean_fdp_index.scheduler.ingest_module.ingest",
         return_value=Mock(
             verdict=Verdict.ACCEPT, report=QcReport(verdict=Verdict.ACCEPT, reason="ok"), title="Example Title"
@@ -42,9 +45,8 @@ def test_recheck_entry_resets_failures_on_success(mocker):
     action = scheduler.recheck_entry(entry, store, NOW)
 
     assert action == "kept"
-    mock_upsert.assert_called_once_with(
-        store, "u", "x", mock_upsert.call_args.args[3], NOW, title="Example Title"
-    )
+    mock_ingest.assert_called_once_with(entry.uri, entry.url, store, scheduler.fetch.check_url_liveness, now=NOW)
+    mock_upsert.assert_not_called()
     store.delete_graph.assert_not_called()
 
 

@@ -31,9 +31,12 @@ def cmd_register(args) -> int:
         print(f"  notice: {n}")
 
     if result.report.verdict != Verdict.REJECT:
-        registry.upsert_on_success(
-            store, args.uri, args.url, result.report, datetime.datetime.now(), title=result.title
-        )
+        found = [e for e in result.discovered if e.verdict != Verdict.REJECT]
+        unreachable = [e for e in result.discovered if e.verdict == Verdict.REJECT]
+        if found:
+            print(f"  discovered {len(found)} additional resource(s) via traversal/bundling")
+        for e in unreachable:
+            print(f"  skipped (unreachable): {e.uri}: {e.reason}", file=sys.stderr)
         return 0
     return 1
 

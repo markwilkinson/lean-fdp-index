@@ -69,16 +69,15 @@ def create_app(store, api_key: str | None = None) -> Flask:
         if result.error:
             return jsonify({"verdict": "reject", "error": result.error}), 422
 
-        if result.report.verdict != Verdict.REJECT:
-            registry.upsert_on_success(
-                store, uri, url, result.report, datetime.datetime.now(), title=result.title
-            )
-
+        found = [e for e in result.discovered if e.verdict != Verdict.REJECT]
+        unreachable = [e for e in result.discovered if e.verdict == Verdict.REJECT]
         body = {
             "verdict": result.report.verdict.value,
             "reason": result.report.reason,
             "warnings": result.report.warnings,
             "notices": result.report.notices,
+            "discovered": len(found),
+            "discovery_failures": [{"uri": e.uri, "reason": e.reason} for e in unreachable],
         }
         status = 422 if result.report.verdict == Verdict.REJECT else 201
         return jsonify(body), status

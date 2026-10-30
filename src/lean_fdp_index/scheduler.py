@@ -23,8 +23,15 @@ def recheck_entry(
 ) -> str:
     """Re-runs the ingest pipeline for an already-registered entry, updates its failure
     bookkeeping, and deletes it outright once the self-curation threshold is crossed.
-    Returns 'kept' or 'deleted'."""
-    result = ingest_module.ingest(entry.uri, entry.url, store, url_checker)
+    Returns 'kept' or 'deleted'.
+
+    `ingest()` re-traverses on every call (not just at first registration) and owns its
+    own registry upserts now (for `entry` itself and for anything discovered along the
+    way) - a publisher adding a new child resource later gets picked up automatically
+    on the next scheduled recheck, and a child that previously came from a bundle or
+    traversal is rechecked the same way any other entry is: re-fetch `entry.url`, see
+    if `entry.uri` is still describable in whatever comes back."""
+    result = ingest_module.ingest(entry.uri, entry.url, store, url_checker, now=now)
 
     if result.verdict == Verdict.REJECT:
         entry.last_checked = now
@@ -36,5 +43,4 @@ def recheck_entry(
         registry.upsert_entry(store, entry)
         return "kept"
 
-    registry.upsert_on_success(store, entry.uri, entry.url, result.report, now, title=result.title)
     return "kept"

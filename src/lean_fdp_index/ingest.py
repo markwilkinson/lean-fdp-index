@@ -1,18 +1,84 @@
-from dataclasses import dataclass
+import datetime
+from dataclasses import dataclass, field
 
 import rdflib
 from rdflib.namespace import DCTERMS
 
-from . import beacon, fetch, normalize, qc
+from . import beacon, fetch, normalize, qc, registry, traverse
+
+
+@dataclass
+class EntityResult:
+    """One entity that ended up with its own named graph + registry entry - either the
+    explicitly-registered root, something discovered by traversal (its own separate
+    fetch), or something split out of a bundled document (decision #1/#3, revised
+    2026-10-30)."""
+    uri: str
+    url: str
+    verdict: qc.Verdict
+    title: str | None = None
+    reason: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
 class IngestResult:
+    """Outcome of registering `uri`. Top-level fields (verdict/report/error/title)
+    describe `uri` itself only, same contract as before traversal/splitting existed -
+    existing callers checking `result.verdict` need no changes. `discovered` is new:
+    every *other* entity found along the way (via traversal or bundle-splitting), each
+    already upserted into the registry - callers that want a summary can report
+    `len(result.discovered)`; callers that don't care can ignore it entirely."""
     verdict: qc.Verdict
     report: qc.QcReport | None = None
     error: str | None = None
     triples_normalized: int = 0
     title: str | None = None
+    discovered: list[EntityResult] = field(default_factory=list)
+
+
+def _fetch_and_parse(url: str) -> tuple[rdflib.Graph, str] | tuple[None, str]:
+    try:
+        text, fmt = fetch.fetch_rdf(url)
+    except fetch.FetchError as ex:
+        return None, str(ex)
+
+    graph = rdflib.Graph()
+    try:
+        graph.parse(data=text, format=fmt)
+    except Exception as ex:
+        return None, f"unparseable RDF: {ex}"
+    return graph, fmt
+
+
+def _title_of(graph: rdflib.Graph, uri: str) -> str | None:
+    title_obj = graph.value(rdflib.URIRef(uri), DCTERMS.title)
+    return str(title_obj) if title_obj is not None else None
+
+
+def _split_bundled_entities(
+    graph: rdflib.Graph, root_uri: str, url: str, store, now: datetime.datetime
+) -> list[EntityResult]:
+    """Every other discoverable entity already described within `graph` (the bundled
+    case - no fetch needed, see traverse.describe) gets its own named graph + registry
+    entry, duplicating its slice of the data rather than only living inside root_uri's
+    own stored graph (which keeps the full original document, unreduced - see
+    ingest()'s docstring for why nothing is lost by also keeping that)."""
+    results = []
+    root = rdflib.URIRef(root_uri)
+    for entity in traverse.discoverable_entities(graph) - {root}:
+        entity_graph = traverse.describe(graph, entity)
+        entity_uri = str(entity)
+        entity_title = _title_of(entity_graph, entity_uri)
+        store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
+        report = qc.QcReport(
+            verdict=qc.Verdict.ACCEPT,
+            reason=f"bundled within {root_uri}",
+            triple_count=len(entity_graph),
+        )
+        registry.upsert_on_success(store, entity_uri, url, report, now, title=entity_title)
+        results.append(EntityResult(uri=entity_uri, url=url, verdict=report.verdict, title=entity_title))
+    return results
 
 
 def ingest(
@@ -21,30 +87,88 @@ def ingest(
     store,
     url_checker: qc.UrlChecker = fetch.check_url_liveness,
     beacon_checker: qc.BeaconChecker = beacon.probe_looks_like_beacon,
+    now: datetime.datetime | None = None,
+    _visited: set[str] | None = None,
 ) -> IngestResult:
-    try:
-        text, fmt = fetch.fetch_rdf(url)
-    except fetch.FetchError as ex:
-        return IngestResult(verdict=qc.Verdict.REJECT, error=str(ex))
+    """Fetches `url`, QCs/normalizes it, stores it, and registers it - then recurses.
 
-    graph = rdflib.Graph()
-    try:
-        graph.parse(data=text, format=fmt)
-    except Exception as ex:
-        return IngestResult(verdict=qc.Verdict.REJECT, error=f"unparseable RDF: {ex}")
+    Decision #1 originally had no crawler at all: registration was exactly one fetch,
+    one named graph. Revised 2026-10-30 - real reference-implementation FDPs can have
+    hundreds of sub-components reachable only by walking pointer predicates
+    (fdp:metadataCatalog, dcat:dataset, ...), and nobody registering one of these will
+    register each by hand. Every resource that ends up VPDiscoverable (core DCAT type,
+    or a custom type a publisher already tagged natively - traverse.is_discoverable)
+    gets its own named graph and its own independently-tracked registry entry, no
+    matter whether its triples came from a separate fetch (traversal) or were sitting
+    in a bundled document already in hand (splitting) - same outcome either way, so the
+    database shape doesn't depend on how any given publisher happened to structure
+    their files.
 
-    title_obj = graph.value(rdflib.URIRef(uri), DCTERMS.title)
-    title = str(title_obj) if title_obj is not None else None
+    `uri`'s own document is still stored in full, unreduced, under its own named graph
+    (exactly as before splitting/traversal existed) - nothing is lost by also splitting
+    other entities out of it: the Portal's discovery queries run over the union of all
+    graphs, so a split-out entity's own direct triples plus whatever it points at
+    (still present in `uri`'s own full graph) both remain queryable regardless of which
+    specific named graph each triple lives in.
+
+    `_visited` is shared across the whole recursive run (by URI string) to avoid
+    re-fetching/re-processing the same resource twice - both for genuine reference
+    cycles and for a resource reachable by more than one path.
+    """
+    now = now or datetime.datetime.now()
+    visited = _visited if _visited is not None else set()
+    visited.add(uri)
+
+    graph, fmt_or_error = _fetch_and_parse(url)
+    if graph is None:
+        return IngestResult(verdict=qc.Verdict.REJECT, error=fmt_or_error)
+
+    title = _title_of(graph, uri)
 
     report = qc.run_qc(graph, uri, url_checker, beacon_checker)
     if report.verdict == qc.Verdict.REJECT:
-        return IngestResult(verdict=report.verdict, report=report)
+        return IngestResult(verdict=report.verdict, report=report, title=title)
 
     added = normalize.inject_has_part(graph)
     added += normalize.inject_dcat_resource_type(graph)
     added += normalize.inject_vp_discoverable(graph)
 
+    # Containment links that cross documents (traversal) get the same dct:hasPart
+    # normalization as same-document links (decision #3) - added to `graph` (uri's own
+    # stored graph) before it's serialized, so the parent->child link is recorded
+    # exactly where a human would look for it: on the parent itself.
+    targets = traverse.traversal_targets(graph, exclude=visited)
+    for parent, _predicate, child in targets:
+        triple = (parent, DCTERMS.hasPart, child)
+        if triple not in graph:
+            graph.add(triple)
+            added += 1
+
     turtle = graph.serialize(format="turtle")
     store.put_graph(uri, turtle)
+    registry.upsert_on_success(store, uri, url, report, now, title=title)
 
-    return IngestResult(verdict=report.verdict, report=report, triples_normalized=added, title=title)
+    discovered = _split_bundled_entities(graph, uri, url, store, now)
+
+    for _parent, _predicate, child in targets:
+        child_uri = str(child)
+        if child_uri in visited:
+            continue
+        child_result = ingest(
+            child_uri, child_uri, store, url_checker, beacon_checker, now=now, _visited=visited
+        )
+        discovered.append(
+            EntityResult(
+                uri=child_uri,
+                url=child_uri,
+                verdict=child_result.verdict,
+                title=child_result.title,
+                reason=child_result.error or (child_result.report.reason if child_result.report else ""),
+                warnings=child_result.report.warnings if child_result.report else [],
+            )
+        )
+        discovered.extend(child_result.discovered)
+
+    return IngestResult(
+        verdict=report.verdict, report=report, triples_normalized=added, title=title, discovered=discovered
+    )

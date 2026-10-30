@@ -3,6 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from lean_fdp_index import cli
+from lean_fdp_index.ingest import EntityResult
 from lean_fdp_index.qc import QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
 
@@ -13,30 +14,52 @@ def virtuoso_env(monkeypatch):
     monkeypatch.setenv("LEAN_FDP_INDEX_VIRTUOSO_PASSWORD", "dba")
 
 
-def test_register_accept_writes_registry_and_returns_zero(mocker):
+def test_register_accept_returns_zero(mocker):
+    """ingest() owns its own registry writes now - the CLI command just reports."""
     report = QcReport(verdict=Verdict.ACCEPT, reason="ok")
     mocker.patch("lean_fdp_index.cli.VirtuosoStore")
-    mocker.patch("lean_fdp_index.cli.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_upsert = mocker.patch("lean_fdp_index.cli.registry.upsert_on_success")
+    mocker.patch(
+        "lean_fdp_index.cli.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
+    )
 
     code = cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])
 
     assert code == 0
-    mock_upsert.assert_called_once()
 
 
-def test_register_reject_does_not_write_registry_and_returns_nonzero(mocker, capsys):
+def test_register_reports_discovered_and_unreachable(mocker, capsys):
+    report = QcReport(verdict=Verdict.ACCEPT, reason="ok")
+    discovered = [
+        EntityResult(uri="https://x/a", url="https://x/a", verdict=Verdict.ACCEPT),
+        EntityResult(
+            uri="https://x/dead", url="https://x/dead", verdict=Verdict.REJECT, reason="HTTP 404"
+        ),
+    ]
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+    mocker.patch(
+        "lean_fdp_index.cli.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=discovered),
+    )
+
+    code = cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "discovered 1 additional resource" in captured.out
+    assert "skipped (unreachable): https://x/dead: HTTP 404" in captured.err
+
+
+def test_register_reject_returns_nonzero(mocker, capsys):
     mocker.patch("lean_fdp_index.cli.VirtuosoStore")
     mocker.patch(
         "lean_fdp_index.cli.ingest_module.ingest",
         return_value=Mock(error="empty harvest", report=None),
     )
-    mock_upsert = mocker.patch("lean_fdp_index.cli.registry.upsert_on_success")
 
     code = cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])
 
     assert code == 1
-    mock_upsert.assert_not_called()
     assert "REJECT" in capsys.readouterr().err
 
 

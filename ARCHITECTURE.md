@@ -43,6 +43,50 @@ query over the union of graphs reconnects them with no traversal code anywhere.
 **Adopted as v1, explicitly provisional** — revisit if cross-graph queries prove too awkward once
 there's something real to query against.
 
+**Reversed 2026-10-30 - "no crawler" didn't survive contact with a real reference-implementation
+FDP.** Registering `https://w3id.org/duchenne-fdp` by hand and fetching it live showed exactly the
+single-resource-delivery pattern decision #2 already describes: the FDP's own document only points
+at its Catalog (`fdp:metadataCatalog`), which only points at its Dataset (`dcat:dataset`), which
+only points at its Distribution and DataServices - each one only a pointer, never bundled. A real
+record can have hundreds of these pointers several hops deep, and nobody registering one is going
+to walk that chain and register each node by hand. Registration now **traverses**: a curated,
+deliberately small set of containment predicates (`TRAVERSAL_PREDICATES` in `vocab.py` -
+`fdp:metadataCatalog`, `dcat:dataset`, `dcat:distribution`, `dcat:service`, `dcat:accessService`,
+`ldp:contains`, `dct:hasPart` - never every URI-valued predicate, which would try to "ingest"
+ontology terms, logos, and license pages as if they were FDP resources) is followed automatically,
+recursively, for any pointer whose target isn't already described in a document already in hand.
+
+This folds together with a second realization, prompted directly by the user: the VP Portal's
+discovery queries need **every** VPDiscoverable resource individually taggable/manageable, and that
+requirement doesn't go away just because several resources happened to arrive in one bundled
+document instead of needing separate fetches. So "traversal" (a pointer needing its own fetch) and
+"splitting" (an entity already sitting in a document in hand) turned out to be the same operation
+with a shared trigger - `traverse.is_discoverable`: a core DCAT type (`Catalog`/`Dataset`/
+`Distribution`/`DataService`, same as decision #9's injection scope), or a custom type (e.g. a
+publisher's own `ejp:BioBank`) that's already natively tagged `ejprd:vpConnection
+ejprd:VPDiscoverable`. Every such entity - whether reached by traversal or found bundled - gets its
+own named graph and its own independently-tracked registry entry, duplicating data into the store
+if that's what it takes (`ingest.py`'s `_split_bundled_entities`), extracted via a Concise Bounded
+Description (`traverse.describe` - the entity's own triples plus any blank nodes hanging off it).
+The document that was actually fetched is still stored in full, unreduced, under its own graph too
+- nothing is lost by also splitting entities out of it, since the Portal's queries run over the
+union of all graphs regardless of which specific graph a triple lives in.
+
+The cross-document containment link gets the same `dct:hasPart` normalization decision #3 already
+does for same-document links - added to the parent's own stored graph, not the child's.
+
+The periodic recheck (decision #8) re-traverses on every run, not just at first registration, so a
+publisher adding a new child later is picked up automatically - the self-curating philosophy
+extended to "new children appearing," not just "existing children dying."
+
+**Verified live against the real Duchenne FDP** (not a fixture): registering just the root URI
+discovered and registered 8 further entities (a Catalog, a Dataset, a Distribution, and 5 live
+DataServices) across 3 levels of traversal depth, correctly skipped 4 further pointers that turned
+out to be dead/stale links in the source FDP's own data (`HTTP 404` on fetch - reported, not
+silently dropped, and didn't block anything else from registering), and - the actual point of all
+this - the fixed `vp_level1_query.sparql`/`vp_level2_query.sparql` (`ERDERA/WP13.3_document_based_fdp#1`)
+correctly found every one of the 9 successfully-registered entities.
+
 ### 2. Named-graph shapes will be inconsistent, and that's OK
 
 An early version of this plan assumed most submissions would arrive as one bundled file containing
@@ -258,12 +302,16 @@ No application-level database — everything is RDF, queryable through the one p
 ### Ingestion/registration service
 
 Python (`rdflib` + Flask). `src/lean_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
-check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `beacon.py`
-(live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol + Digest auth), `registry.py`
-(registry-graph RDF), `ingest.py` (orchestration), `app.py` (`GET /`, `GET /entries`,
+check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `traverse.py`
+(discoverable-entity detection, CBD extraction, containment-predicate traversal targets - decision
+#1's revision), `beacon.py` (live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol +
+Digest auth), `registry.py` (registry-graph RDF), `ingest.py` (orchestration: fetch → QC → normalize
+→ split/traverse → store → register, recursively), `app.py` (`GET /`, `GET /entries`,
 `POST /entries`/`/entries/recheck`/`/entries/delete` - the latter three Bearer/API-key protected),
 `static/index.html` (the admin UI, decision #11), `cli.py` (`register`/`recheck-all`, installs as
-the `lean-fdp-index` command), `wsgi.py` (dev-server entry point). Pipeline:
+the `lean-fdp-index` command), `wsgi.py` (dev-server entry point). Pipeline, per document fetched
+(root or any traversal target - recursive, see decision #1's revision for the traversal/splitting
+half of this):
 
 1. Fetch `url` (content-negotiated GET: turtle → json-ld → rdf/xml fallback, timeout).
 2. Parse; reject (severe failure) if empty or unparseable.

@@ -78,8 +78,12 @@ upstream of this host, not inside the stack.
 
 ## Status (last updated 2026-10-30)
 
-Built, tested (84 passing tests, CI green), and verified live against a real sandbox Virtuoso, real
-ERDERA FDPs, and (2026-10-30) a full hardened Docker deployment with cron actually running inside
-the container - see ARCHITECTURE.md's punch list for what's still open. Not yet done: an actual
-deployment *host* to run this on, and a scoped non-`dba` Virtuoso service account (the DROP/CLEAR
-privilege question is still unverified for a restricted account) - both deliberately deferred.
+Built, tested (99 passing tests, CI green), and verified live against a real sandbox Virtuoso, real
+ERDERA FDPs, and a full hardened Docker deployment with cron actually running inside the container
+- see ARCHITECTURE.md's punch list for what's still open. Registration now traverses and splits
+reference-implementation-style FDPs automatically (ARCHITECTURE.md decision #1) - verified live
+against the real `https://w3id.org/duchenne-fdp` (one `register` call discovered and registered 8
+further resources 3 levels deep, correctly skipped 4 dead pointers, and the fixed VP Portal queries
+found all 9). Not yet done: an actual deployment *host* to run this on, and a scoped non-`dba`
+Virtuoso service account (the DROP/CLEAR privilege question is still unverified for a restricted
+account) - both deliberately deferred.

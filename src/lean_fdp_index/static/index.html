@@ -189,7 +189,12 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
     setStatus("Register failed: " + (body.error || body.reason || res.status), true);
     return;
   }
-  setStatus(url + ": " + body.verdict, false);
+  let message = url + ": " + body.verdict;
+  if (body.discovered) message += " (+" + body.discovered + " discovered)";
+  if (body.discovery_failures && body.discovery_failures.length) {
+    message += " - " + body.discovery_failures.length + " unreachable";
+  }
+  setStatus(message, false);
   document.getElementById("register-url").value = "";
   loadEntries(0);
 });

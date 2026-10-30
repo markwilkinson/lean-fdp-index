@@ -1,7 +1,7 @@
 services:
   virtuoso:
     image: openlink/virtuoso-opensource-7:latest
-    container_name: frugal-fdp-index-sandbox-virtuoso
+    container_name: lean-fdp-index-sandbox-virtuoso
     ports:
       - "18892:8890"
       - "11113:1111"

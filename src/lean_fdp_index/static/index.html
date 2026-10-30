@@ -4,42 +4,138 @@
 <meta charset="utf-8">
 <title>Lean FDP Index</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
-  h1 { font-size: 1.3rem; }
-  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-  th, td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; font-size: 0.9rem; }
-  th { background: #f5f5f5; }
-  tr:hover { background: #fafafa; }
-  .warn { color: #b45309; cursor: help; }
-  .ok { color: #15803d; }
-  .reject { color: #b91c1c; }
-  button { cursor: pointer; margin-right: 0.3rem; }
-  #register-form, #key-form { margin-top: 1rem; display: flex; gap: 0.5rem; align-items: center; }
-  #register-url, #api-key { flex: 1; max-width: 32rem; padding: 0.3rem; }
-  #status { margin-top: 0.6rem; font-size: 0.9rem; min-height: 1.2em; }
-  #status.error { color: #b91c1c; }
-  #status.ok { color: #15803d; }
-  .muted { color: #888; }
-  #pager { margin-top: 0.6rem; display: flex; gap: 0.6rem; align-items: center; font-size: 0.9rem; }
+  :root {
+    --accent: #4f46e5;
+    --accent-dark: #4338ca;
+    --bg: #f3f4f6;
+    --card: #ffffff;
+    --border: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --reject: #b91c1c;
+    --reject-bg: #fee2e2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    margin: 0;
+    padding: 2.5rem 1.5rem;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .container { max-width: 68rem; margin: 0 auto; }
+  h1 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin: 0 0 0.25rem 0;
+    letter-spacing: -0.02em;
+  }
+  .subtitle { color: var(--muted); font-size: 0.95rem; margin: 0 0 1.5rem 0; }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .panel + .panel { margin-top: -0.25rem; }
+  label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 0.65rem 0.75rem; text-align: left; font-size: 0.9rem; }
+  thead th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-bottom: 2px solid var(--border);
+  }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #fafafa; }
+  .pill {
+    display: inline-block;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); cursor: help; }
+  .pill.reject { color: var(--reject); background: var(--reject-bg); }
+  .warn-count { color: var(--warn); font-size: 0.8rem; font-weight: 600; cursor: help; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    margin-right: 0.4rem;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  button:hover { background: #f5f5f7; border-color: #d1d5db; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button[type="submit"], #register-form button {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  button[type="submit"]:hover, #register-form button:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  button[data-action="delete"] { color: var(--reject); }
+  button[data-action="delete"]:hover { background: var(--reject-bg); border-color: var(--reject); }
+  #register-form, #key-form { display: flex; gap: 0.6rem; align-items: center; }
+  #register-url, #api-key {
+    flex: 1;
+    max-width: 32rem;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-size: 0.9rem;
+  }
+  #register-url:focus, #api-key:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #status { font-size: 0.9rem; min-height: 1.2em; font-weight: 500; }
+  #status.error { color: var(--reject); }
+  #status.ok { color: var(--ok); }
+  #status-detail { margin: 0.5rem 0 0 0; padding-left: 1.3rem; font-size: 0.85rem; color: var(--muted); }
+  #status-detail li.warn { color: var(--warn); }
+  #status-detail li.reject { color: var(--reject); }
+  .muted { color: var(--muted); }
+  #pager { margin-top: 1rem; display: flex; gap: 0.6rem; align-items: center; font-size: 0.85rem; color: var(--muted); }
 </style>
 </head>
 <body>
+<div class="container">
 
 <h1>Lean FDP Index</h1>
+<p class="subtitle">FAIR Data Point registry for the ERDERA Virtual Platform</p>
 
-<form id="key-form">
-  <label for="api-key">API key (for register / ping / delete)</label>
-  <input id="api-key" type="password" autocomplete="off">
-  <button type="submit">Save</button>
-</form>
+<div class="panel">
+  <form id="key-form">
+    <label for="api-key">API key (for register / ping / delete)</label>
+    <input id="api-key" type="password" autocomplete="off">
+    <button type="submit">Save</button>
+  </form>
+</div>
 
-<form id="register-form">
-  <input id="register-url" type="text" placeholder="https://fdp.example.org/" required>
-  <button type="submit">Register</button>
-</form>
+<div class="panel">
+  <form id="register-form">
+    <input id="register-url" type="text" placeholder="https://fdp.example.org/" required>
+    <button type="submit">Register</button>
+  </form>
+  <div id="status"></div>
+  <ul id="status-detail"></ul>
+</div>
 
-<div id="status"></div>
-
+<div class="panel">
 <table id="entries">
   <thead>
     <tr>
@@ -58,6 +154,8 @@
   <button id="prev-page">&laquo; Prev</button>
   <span id="pager-label"></span>
   <button id="next-page">Next &raquo;</button>
+</div>
+</div>
 </div>
 
 <script>
@@ -78,6 +176,22 @@ function setStatus(message, isError) {
   const el = document.getElementById("status");
   el.textContent = message;
   el.className = isError ? "error" : "ok";
+  setStatusDetail([]);
+}
+
+// Renders the actual list behind a status line - which warnings, which notices,
+// which traversal/bundling discoveries failed and why - rather than just a count.
+// Cleared on every new action (register/ping/delete), so it's only ever showing the
+// detail for whatever you just did.
+function setStatusDetail(items) {
+  const ul = document.getElementById("status-detail");
+  ul.innerHTML = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = item.kind || "";
+    li.textContent = item.text;
+    ul.appendChild(li);
+  }
 }
 
 function escapeHtml(s) {
@@ -118,12 +232,12 @@ function renderTable(entries) {
   for (const e of entries) {
     const tr = document.createElement("tr");
     const warnBadge = e.warnings && e.warnings.length
-      ? ` <span class="warn" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
+      ? ` <span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
       : "";
     tr.innerHTML = `
       <td>${e.title ? escapeHtml(e.title) : '<span class="muted">(no title)</span>'}</td>
       <td><a href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
-      <td class="${statusClass(e.status)}">${escapeHtml(e.status)}${warnBadge}</td>
+      <td><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
       <td>${e.last_checked ? escapeHtml(e.last_checked) : '<span class="muted">never</span>'}</td>
       <td>${e.consecutive_failures}</td>
       <td>
@@ -194,7 +308,14 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
   if (body.discovery_failures && body.discovery_failures.length) {
     message += " - " + body.discovery_failures.length + " unreachable";
   }
-  setStatus(message, false);
+  setStatus(message, body.verdict === "reject");
+  const details = [];
+  for (const w of body.warnings || []) details.push({ kind: "warn", text: "warning: " + w });
+  for (const n of body.notices || []) details.push({ kind: "", text: "notice: " + n });
+  for (const f of body.discovery_failures || []) {
+    details.push({ kind: "reject", text: "unreachable: " + f.uri + " - " + f.reason });
+  }
+  setStatusDetail(details);
   document.getElementById("register-url").value = "";
   loadEntries(0);
 });

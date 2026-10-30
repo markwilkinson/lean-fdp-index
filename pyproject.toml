@@ -1,5 +1,5 @@
 [project]
-name = "frugal-fdp-index"
+name = "lean-fdp-index"
 version = "0.1.0"
 description = "Minimal, SPARQL-only FAIR Data Point Index for the ERDERA Virtual Platform"
 requires-python = ">=3.10"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-frugal-fdp-index = "frugal_fdp_index.cli:main"
+lean-fdp-index = "lean_fdp_index.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -30,5 +30,5 @@ where = ["src"]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 markers = [
-    "integration: requires a live Virtuoso instance (set FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL)",
+    "integration: requires a live Virtuoso instance (set LEAN_FDP_INDEX_TEST_VIRTUOSO_URL)",
 ]

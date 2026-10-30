@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Lean FDP Index</title>
+<!-- "Convergent Signal" mark: independent records (open rings, no two alike) each
+     connecting to one lean index (solid hub). Colors hardcoded here (jade-ink #2A7A62
+     / jade-bg #E3F6EE, matching this page's own --jade-ink/--jade-bg) since a favicon
+     renders standalone, outside this document's CSS. -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDEwMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8bGluZSB4MT0iNjIiIHkxPSI2MiIgeDI9IjE4IiB5Mj0iMTgiIHN0cm9rZT0iIzJBN0E2MiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8bGluZSB4MT0iNjIiIHkxPSI2MiIgeDI9IjE0IiB5Mj0iNDgiIHN0cm9rZT0iIzJBN0E2MiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8bGluZSB4MT0iNjIiIHkxPSI2MiIgeDI9IjI2IiB5Mj0iODAiIHN0cm9rZT0iIzJBN0E2MiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8bGluZSB4MT0iNjIiIHkxPSI2MiIgeDI9IjUwIiB5Mj0iMTQiIHN0cm9rZT0iIzJBN0E2MiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjE4IiByPSI3IiBmaWxsPSIjRTNGNkVFIiBzdHJva2U9IiMyQTdBNjIiIHN0cm9rZS13aWR0aD0iNSIvPgogIDxjaXJjbGUgY3g9IjE0IiBjeT0iNDgiIHI9IjciIGZpbGw9IiNFM0Y2RUUiIHN0cm9rZT0iIzJBN0E2MiIgc3Ryb2tlLXdpZHRoPSI1Ii8+CiAgPGNpcmNsZSBjeD0iMjYiIGN5PSI4MCIgcj0iNyIgZmlsbD0iI0UzRjZFRSIgc3Ryb2tlPSIjMkE3QTYyIiBzdHJva2Utd2lkdGg9IjUiLz4KICA8Y2lyY2xlIGN4PSI1MCIgY3k9IjE0IiByPSI3IiBmaWxsPSIjRTNGNkVFIiBzdHJva2U9IiMyQTdBNjIiIHN0cm9rZS13aWR0aD0iNSIvPgogIDxjaXJjbGUgY3g9IjYyIiBjeT0iNjIiIHI9IjEyIiBmaWxsPSIjMkE3QTYyIi8+Cjwvc3ZnPg==">
 <style>
   /* Palette/shadow tokens adapted from the templatemo_633_celadon template (static/
      templatemo_633_celadon.zip) - its "clay" soft-UI card/button treatment, reused
@@ -41,13 +46,15 @@
     line-height: 1.5;
   }
   .container { max-width: 68rem; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 0.6rem; }
+  .brand .mark { width: 2rem; height: 2rem; flex-shrink: 0; }
   h1 {
     font-size: 1.7rem;
     font-weight: 600;
     letter-spacing: -0.02em;
-    margin: 0 0 0.2rem 0;
+    margin: 0;
   }
-  .subtitle { color: var(--ink-2); font-size: 0.95rem; margin: 0 0 1.5rem 0; }
+  .subtitle { color: var(--ink-2); font-size: 0.95rem; margin: 0.3rem 0 1.5rem 0; }
   .panel {
     background: linear-gradient(160deg, #FAFCFF, var(--plate) 46%, var(--plate-2));
     border-radius: var(--r);
@@ -134,7 +141,20 @@
 <body>
 <div class="container">
 
-<h1>Lean FDP Index</h1>
+<div class="brand">
+  <svg class="mark" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <line x1="62" y1="62" x2="18" y2="18" stroke="var(--jade-ink)" stroke-width="3" stroke-linecap="round"/>
+    <line x1="62" y1="62" x2="14" y2="48" stroke="var(--jade-ink)" stroke-width="3" stroke-linecap="round"/>
+    <line x1="62" y1="62" x2="26" y2="80" stroke="var(--jade-ink)" stroke-width="3" stroke-linecap="round"/>
+    <line x1="62" y1="62" x2="50" y2="14" stroke="var(--jade-ink)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="18" cy="18" r="4.5" fill="var(--jade-bg)" stroke="var(--jade-ink)" stroke-width="3"/>
+    <circle cx="14" cy="48" r="4.5" fill="var(--jade-bg)" stroke="var(--jade-ink)" stroke-width="3"/>
+    <circle cx="26" cy="80" r="4.5" fill="var(--jade-bg)" stroke="var(--jade-ink)" stroke-width="3"/>
+    <circle cx="50" cy="14" r="4.5" fill="var(--jade-bg)" stroke="var(--jade-ink)" stroke-width="3"/>
+    <circle cx="62" cy="62" r="9" fill="var(--jade-ink)"/>
+  </svg>
+  <h1>Lean FDP Index</h1>
+</div>
 <p class="subtitle">FAIR Data Point registry for the ERDERA Virtual Platform</p>
 
 <div class="panel">

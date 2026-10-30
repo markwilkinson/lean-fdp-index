@@ -1,6 +1,6 @@
 README.md
 
-# Frugal FDP Index
+# Lean FDP Index
 
 [![CI](https://github.com/markwilkinson/frugal-fdp-index/actions/workflows/ci.yml/badge.svg)](https://github.com/markwilkinson/frugal-fdp-index/actions/workflows/ci.yml)
 

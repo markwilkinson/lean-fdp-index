@@ -2,12 +2,12 @@
 # Never commit the real .env.
 
 # REQUIRED. Virtuoso's dba password. Generate: openssl rand -hex 32
-VIRTUOSO_DBA_PASSWORD=
+LEAN_FDP_INDEX_VIRTUOSO_DBA_PASSWORD=
 
 # REQUIRED. Used by the Index app to authenticate its own writes to Virtuoso - same
-# value as VIRTUOSO_DBA_PASSWORD above, since this deployment still runs everything as
-# dba (see ARCHITECTURE.md punch list - a scoped, non-dba account is a known, deferred
-# gap, not fixed by this deployment).
+# value as LEAN_FDP_INDEX_VIRTUOSO_DBA_PASSWORD above, since this deployment still runs
+# everything as dba (see ARCHITECTURE.md punch list - a scoped, non-dba account is a
+# known, deferred gap, not fixed by this deployment).
 LEAN_FDP_INDEX_VIRTUOSO_PASSWORD=
 
 # REQUIRED. Bearer token guarding POST /entries, /entries/recheck, /entries/delete.
@@ -16,7 +16,7 @@ LEAN_FDP_INDEX_VIRTUOSO_PASSWORD=
 LEAN_FDP_INDEX_API_KEY=
 
 # Host port the reverse proxy publishes. Change if 80 is already taken on this host.
-PUBLIC_PORT=80
+LEAN_FDP_INDEX_PUBLIC_PORT=80
 
 # Image tag / OCI label for the Index app build - cosmetic (visible in
 # `docker inspect`), not required.

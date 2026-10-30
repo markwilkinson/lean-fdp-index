@@ -16,7 +16,7 @@ services:
     mem_limit: 1g
     cpus: 2
     environment:
-      DBA_PASSWORD: ${VIRTUOSO_DBA_PASSWORD}
+      DBA_PASSWORD: ${LEAN_FDP_INDEX_VIRTUOSO_DBA_PASSWORD}
     volumes:
       - virtuoso-db:/database
     networks:
@@ -73,7 +73,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
-      - "${PUBLIC_PORT:-80}:8080"
+      - "${LEAN_FDP_INDEX_PUBLIC_PORT:-80}:8080"
     networks:
       - backend
     # Plain HTTP - TLS is terminated upstream of this host, same assumption

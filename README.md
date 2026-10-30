@@ -67,8 +67,8 @@ python3 -m lean_fdp_index.wsgi
 cd deploy
 cp env_template .env   # fill in real secrets - see comments in the file
 docker compose up -d
-# http://<host>:${PUBLIC_PORT:-80}/        -> admin UI
-# http://<host>:${PUBLIC_PORT:-80}/sparql  -> public, anonymous, read-only SPARQL
+# http://<host>:${LEAN_FDP_INDEX_PUBLIC_PORT:-80}/        -> admin UI
+# http://<host>:${LEAN_FDP_INDEX_PUBLIC_PORT:-80}/sparql  -> public, anonymous, read-only SPARQL
 ```
 
 Three hardened containers (`virtuoso`, `index`, `proxy`) - see ARCHITECTURE.md decision #12 for

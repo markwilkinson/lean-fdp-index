@@ -31,7 +31,9 @@ def cmd_register(args) -> int:
         print(f"  notice: {n}")
 
     if result.report.verdict != Verdict.REJECT:
-        registry.upsert_on_success(store, args.uri, args.url, result.report, datetime.datetime.now())
+        registry.upsert_on_success(
+            store, args.uri, args.url, result.report, datetime.datetime.now(), title=result.title
+        )
         return 0
     return 1
 

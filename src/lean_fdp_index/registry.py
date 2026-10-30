@@ -12,6 +12,7 @@ LEAN = rdflib.Namespace("https://w3id.org/lean-fdp-index/vocab#")
 class RegistryEntry:
     uri: str
     url: str
+    title: str | None = None
     status: str = "accept"
     consecutive_failures: int = 0
     last_checked: datetime.datetime | None = None
@@ -28,6 +29,8 @@ def entry_to_graph(entry: RegistryEntry) -> rdflib.Graph:
     g = rdflib.Graph()
     subj = rdflib.URIRef(entry.uri)
     g.add((subj, LEAN.registeredUrl, rdflib.Literal(entry.url)))
+    if entry.title:
+        g.add((subj, LEAN.title, rdflib.Literal(entry.title)))
     g.add((subj, LEAN.status, rdflib.Literal(entry.status)))
     g.add((subj, LEAN.consecutiveFailures, rdflib.Literal(entry.consecutive_failures)))
     if entry.last_checked is not None:
@@ -74,6 +77,8 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
         pred, val = row["p"]["value"], row["o"]["value"]
         if pred == str(LEAN.registeredUrl):
             fields["url"] = val
+        elif pred == str(LEAN.title):
+            fields["title"] = val
         elif pred == str(LEAN.status):
             fields["status"] = val
         elif pred == str(LEAN.consecutiveFailures):
@@ -88,24 +93,61 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
     return RegistryEntry(**fields)
 
 
-def list_entries(store) -> list[RegistryEntry]:
-    """Every currently-registered entry. Small-N+1 (one SELECT for the subject list, then
-    one get_entry per subject) - fine at this index's expected scale; revisit if it isn't."""
+def count_entries(store) -> int:
+    """Total number of registered entries - lets a paginated listing show "N of M" /
+    disable its Next button without fetching every entry just to len() them."""
     result = store.sparql_select(f"""
-    SELECT DISTINCT ?uri WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{ ?uri ?p ?o }} }}
+    SELECT (COUNT(DISTINCT ?uri) AS ?count) WHERE {{
+        GRAPH <{REGISTRY_GRAPH}> {{ ?uri <{LEAN.registeredUrl}> ?url }}
+    }}
+    """)
+    bindings = result["results"]["bindings"]
+    return int(bindings[0]["count"]["value"]) if bindings else 0
+
+
+def list_entries(store, limit: int | None = None, offset: int = 0) -> list[RegistryEntry]:
+    """Registered entries, sorted by title (case-insensitive, falling back to the URI for
+    entries with no cached title) and optionally paged. The sort/page happens in SPARQL,
+    against the registry graph alone, so it stays cheap even at several hundred entries -
+    Python never has to pull every entry in just to sort or slice them.
+
+    Virtuoso gotcha: ORDER BY an inline expression (e.g. `ORDER BY LCASE(STR(...))`)
+    silently sorts wrong - the expression must be bound to a projected variable first and
+    ORDER BY that variable instead. Confirmed live against Virtuoso 07.20, 2026-10-30.
+
+    Still one SELECT for the (sorted/paged) subject list, then one get_entry per subject -
+    but now bounded by `limit` (the page size), not the total entry count."""
+    limit_clause = f"LIMIT {int(limit)}" if limit is not None else ""
+    result = store.sparql_select(f"""
+    PREFIX lean: <{LEAN}>
+    SELECT ?uri (LCASE(STR(COALESCE(?title, ?uri))) AS ?sortkey) WHERE {{
+        GRAPH <{REGISTRY_GRAPH}> {{
+            ?uri lean:registeredUrl ?url .
+            OPTIONAL {{ ?uri lean:title ?title }}
+        }}
+    }}
+    ORDER BY ?sortkey
+    {limit_clause}
+    OFFSET {int(offset)}
     """)
     uris = [row["uri"]["value"] for row in result["results"]["bindings"]]
     entries = [get_entry(store, uri) for uri in uris]
     return [e for e in entries if e is not None]
 
 
-def upsert_on_success(store, uri: str, url: str, report, now: datetime.datetime) -> RegistryEntry:
+def upsert_on_success(
+    store, uri: str, url: str, report, now: datetime.datetime, title: str | None = None
+) -> RegistryEntry:
     """Called whenever an ingest succeeds (accept or accept_with_warning) - by the fresh-
     registration endpoint and by a re-check alike. Always resets the failure streak, since a
-    successful ingest is by definition not a failure."""
+    successful ingest is by definition not a failure.
+
+    `title` is cached here purely so the listing UI can sort/page without a second,
+    cross-graph query per entry (see list_entries) - it is not itself operational state."""
     entry = RegistryEntry(
         uri=uri,
         url=url,
+        title=title,
         status=report.verdict.value,
         consecutive_failures=0,
         last_checked=now,

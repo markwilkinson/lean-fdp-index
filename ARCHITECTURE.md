@@ -107,6 +107,12 @@ One dedicated named graph in the same Virtuoso store holds `uri`, `url`, `status
 endpoint. This keeps the whole system's operational state inside the one store, minimizing
 deployment footprint.
 
+Added 2026-10-30: the registry also caches each entry's `dcterms:title`, captured at ingest/
+re-check time. Title isn't operational state - it already lives in the resource's own data graph
+- but caching it here lets the admin UI's listing (decision #11) sort and page entries with one
+query against this one small graph, instead of a second cross-graph query per entry against
+however-many-hundred separate data graphs.
+
 ### 8. Self-curating, harsh pruning — the "ping" replacement
 
 A record that keeps failing its periodic re-check is **deleted outright**, not just flagged.
@@ -215,6 +221,27 @@ the production-Index audit for parsing/classification) plus a minimal web framew
 FastAPI) for the one authenticated ingestion endpoint. Virtuoso itself is unaffected by this
 choice — it's language-agnostic either way.
 
+### 11. Admin UI: one static HTML page, server-side sort/page, no build step
+
+Added 2026-10-30. A single `static/index.html` (vanilla JS, no framework/bundler) served by the
+same Flask app at `/`, listing registered entries with a Ping (re-check) and Delete button per
+row, plus a one-field form to register a new URL (the field is used as both the registered URI
+and the fetch URL - the common case for registering an FDP by its own URL; registering a split
+URI/fetch-URL pair still requires the API directly). Mutating actions (register/recheck/delete)
+require the same Bearer API key as the existing `POST /entries`, entered once and cached in
+`localStorage`; `GET /entries` itself is unauthenticated, matching the public SPARQL endpoint it's
+reading from.
+
+Anticipating several hundred registered entries by the end of the project, sorting and pagination
+happen in the SPARQL query (`registry.list_entries`'s `ORDER BY`/`LIMIT`/`OFFSET` against the
+registry graph), not by pulling every entry into Python first - see decision #7's title-caching
+note. Hit a real Virtuoso gotcha doing this: `ORDER BY` on an inline expression silently sorts
+wrong; the expression must be bound to a projected variable first (see the
+`reference_virtuoso_order_by_gotcha` memory note). Verified against the sandbox: register, sorted/
+paginated list, re-check, and delete (including confirming the deleted entry's *data* graph is
+actually gone, not just its registry entry) all exercised end-to-end over real HTTP against a real
+Virtuoso instance.
+
 ## Components
 
 ### Storage — Virtuoso
@@ -233,9 +260,10 @@ No application-level database — everything is RDF, queryable through the one p
 Python (`rdflib` + Flask). `src/lean_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
 check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `beacon.py`
 (live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol + Digest auth), `registry.py`
-(registry-graph RDF), `ingest.py` (orchestration), `app.py` (`POST /entries`, Bearer/API-key
-protected), `cli.py` (`register`/`recheck-all`, installs as the `lean-fdp-index` command),
-`wsgi.py` (dev-server entry point). Pipeline:
+(registry-graph RDF), `ingest.py` (orchestration), `app.py` (`GET /`, `GET /entries`,
+`POST /entries`/`/entries/recheck`/`/entries/delete` - the latter three Bearer/API-key protected),
+`static/index.html` (the admin UI, decision #11), `cli.py` (`register`/`recheck-all`, installs as
+the `lean-fdp-index` command), `wsgi.py` (dev-server entry point). Pipeline:
 
 1. Fetch `url` (content-negotiated GET: turtle → json-ld → rdf/xml fallback, timeout).
 2. Parse; reject (severe failure) if empty or unparseable.

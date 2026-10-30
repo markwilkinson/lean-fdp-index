@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lean FDP Index</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+  h1 { font-size: 1.3rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; font-size: 0.9rem; }
+  th { background: #f5f5f5; }
+  tr:hover { background: #fafafa; }
+  .warn { color: #b45309; cursor: help; }
+  .ok { color: #15803d; }
+  .reject { color: #b91c1c; }
+  button { cursor: pointer; margin-right: 0.3rem; }
+  #register-form, #key-form { margin-top: 1rem; display: flex; gap: 0.5rem; align-items: center; }
+  #register-url, #api-key { flex: 1; max-width: 32rem; padding: 0.3rem; }
+  #status { margin-top: 0.6rem; font-size: 0.9rem; min-height: 1.2em; }
+  #status.error { color: #b91c1c; }
+  #status.ok { color: #15803d; }
+  .muted { color: #888; }
+  #pager { margin-top: 0.6rem; display: flex; gap: 0.6rem; align-items: center; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<h1>Lean FDP Index</h1>
+
+<form id="key-form">
+  <label for="api-key">API key (for register / ping / delete)</label>
+  <input id="api-key" type="password" autocomplete="off">
+  <button type="submit">Save</button>
+</form>
+
+<form id="register-form">
+  <input id="register-url" type="text" placeholder="https://fdp.example.org/" required>
+  <button type="submit">Register</button>
+</form>
+
+<div id="status"></div>
+
+<table id="entries">
+  <thead>
+    <tr>
+      <th>Title</th>
+      <th>URI</th>
+      <th>Status</th>
+      <th>Last checked</th>
+      <th>Failures</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<div id="pager">
+  <button id="prev-page">&laquo; Prev</button>
+  <span id="pager-label"></span>
+  <button id="next-page">Next &raquo;</button>
+</div>
+
+<script>
+const KEY_STORAGE = "lean_fdp_index_api_key";
+const PAGE_SIZE = 50;
+let currentOffset = 0;
+
+function apiKey() {
+  return localStorage.getItem(KEY_STORAGE) || "";
+}
+
+function authHeaders() {
+  const key = apiKey();
+  return key ? { "Authorization": "Bearer " + key } : {};
+}
+
+function setStatus(message, isError) {
+  const el = document.getElementById("status");
+  el.textContent = message;
+  el.className = isError ? "error" : "ok";
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
+
+function statusClass(status) {
+  if (status === "accept") return "ok";
+  if (status === "reject") return "reject";
+  return "warn";
+}
+
+async function loadEntries(offset) {
+  currentOffset = Math.max(0, offset || 0);
+  const res = await fetch(`/entries?limit=${PAGE_SIZE}&offset=${currentOffset}`);
+  if (!res.ok) {
+    setStatus("Failed to load entries: HTTP " + res.status, true);
+    return;
+  }
+  const page = await res.json();
+  renderTable(page.entries);
+  renderPager(page.total);
+}
+
+function renderPager(total) {
+  const shownFrom = total === 0 ? 0 : currentOffset + 1;
+  const shownTo = Math.min(currentOffset + PAGE_SIZE, total);
+  document.getElementById("pager-label").textContent = `${shownFrom}-${shownTo} of ${total}`;
+  document.getElementById("prev-page").disabled = currentOffset === 0;
+  document.getElementById("next-page").disabled = currentOffset + PAGE_SIZE >= total;
+}
+
+function renderTable(entries) {
+  const tbody = document.querySelector("#entries tbody");
+  tbody.innerHTML = "";
+  for (const e of entries) {
+    const tr = document.createElement("tr");
+    const warnBadge = e.warnings && e.warnings.length
+      ? ` <span class="warn" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
+      : "";
+    tr.innerHTML = `
+      <td>${e.title ? escapeHtml(e.title) : '<span class="muted">(no title)</span>'}</td>
+      <td><a href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
+      <td class="${statusClass(e.status)}">${escapeHtml(e.status)}${warnBadge}</td>
+      <td>${e.last_checked ? escapeHtml(e.last_checked) : '<span class="muted">never</span>'}</td>
+      <td>${e.consecutive_failures}</td>
+      <td>
+        <button data-action="ping">Ping</button>
+        <button data-action="delete">Delete</button>
+      </td>`;
+    tr.querySelector('[data-action="ping"]').addEventListener("click", () => pingEntry(e.uri));
+    tr.querySelector('[data-action="delete"]').addEventListener("click", () => deleteEntry(e.uri));
+    tbody.appendChild(tr);
+  }
+}
+
+async function pingEntry(uri) {
+  setStatus("Pinging " + uri + " ...", false);
+  const res = await fetch("/entries/recheck", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ uri }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    setStatus("Ping failed: " + (body.error || res.status), true);
+    return;
+  }
+  setStatus(uri + ": " + body.action, false);
+  loadEntries(currentOffset);
+}
+
+async function deleteEntry(uri) {
+  if (!confirm("Delete " + uri + " from the index?")) return;
+  const res = await fetch("/entries/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ uri }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    setStatus("Delete failed: " + (body.error || res.status), true);
+    return;
+  }
+  setStatus("Deleted " + uri, false);
+  loadEntries(currentOffset);
+}
+
+document.getElementById("key-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  localStorage.setItem(KEY_STORAGE, document.getElementById("api-key").value);
+  setStatus("API key saved.", false);
+});
+
+document.getElementById("register-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const url = document.getElementById("register-url").value.trim();
+  if (!url) return;
+  setStatus("Registering " + url + " ...", false);
+  const res = await fetch("/entries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ uri: url, url: url }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    setStatus("Register failed: " + (body.error || body.reason || res.status), true);
+    return;
+  }
+  setStatus(url + ": " + body.verdict, false);
+  document.getElementById("register-url").value = "";
+  loadEntries(0);
+});
+
+document.getElementById("prev-page").addEventListener("click", () => loadEntries(currentOffset - PAGE_SIZE));
+document.getElementById("next-page").addEventListener("click", () => loadEntries(currentOffset + PAGE_SIZE));
+
+loadEntries(0);
+</script>
+
+</body>
+</html>

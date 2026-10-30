@@ -53,9 +53,12 @@ python3 -m lean_fdp_index.cli register "<uri>" "<fetch-url>"
 # re-run the ingest pipeline for everything already registered (the cron body)
 python3 -m lean_fdp_index.cli recheck-all
 
-# or run the HTTP registration endpoint itself
+# or run the HTTP service (registration endpoint + admin UI)
 export LEAN_FDP_INDEX_API_KEY="dev-key"
-python3 -m lean_fdp_index.wsgi   # POST /entries, Bearer dev-key
+python3 -m lean_fdp_index.wsgi
+# then open http://127.0.0.1:5055/ in a browser: lists registered entries (sorted, paginated),
+# with Ping/Delete per row and a one-field form to register a new URL. Paste the API key above
+# into the page's "API key" field first - it's required for register/ping/delete, not for listing.
 ```
 
 ## Status (end of day, 2026-10-24)

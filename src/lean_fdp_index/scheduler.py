@@ -36,5 +36,5 @@ def recheck_entry(
         registry.upsert_entry(store, entry)
         return "kept"
 
-    registry.upsert_on_success(store, entry.uri, entry.url, result.report, now)
+    registry.upsert_on_success(store, entry.uri, entry.url, result.report, now, title=result.title)
     return "kept"

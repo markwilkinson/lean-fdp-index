@@ -30,6 +30,7 @@ def test_accept_path_loads_into_store(mocker):
     result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store, checker)
 
     assert result.verdict == qc.Verdict.ACCEPT
+    assert result.title == "Test Catalog"
     store.put_graph.assert_called_once()
     called_uri, called_turtle = store.put_graph.call_args.args
     assert called_uri == "https://example.org/catalog/1"

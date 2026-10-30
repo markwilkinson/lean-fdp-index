@@ -27,6 +27,24 @@ def test_entry_to_graph_includes_core_fields():
     assert len(list(g.objects(subj, registry.LEAN.warning))) == 1
 
 
+def test_entry_to_graph_includes_title_when_set():
+    entry = registry.RegistryEntry(uri="https://example.org/1", url="https://example.org/1.ttl", title="My FDP")
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert (subj, registry.LEAN.title, None) in g
+
+
+def test_entry_to_graph_omits_title_when_unset():
+    entry = registry.RegistryEntry(uri="https://example.org/1", url="https://example.org/1.ttl")
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert not list(g.objects(subj, registry.LEAN.title))
+
+
 def test_entry_to_graph_omits_unset_timestamps():
     entry = registry.RegistryEntry(uri="https://example.org/1", url="https://example.org/1.ttl")
 
@@ -80,6 +98,7 @@ def test_get_entry_reconstructs_all_fields():
     store = Mock()
     store.sparql_select.return_value = _sparql_results([
         _binding(p=str(registry.LEAN.registeredUrl), o="https://example.org/1.ttl"),
+        _binding(p=str(registry.LEAN.title), o="Example Catalog"),
         _binding(p=str(registry.LEAN.status), o="accept_with_warning"),
         _binding(p=str(registry.LEAN.consecutiveFailures), o="2"),
         _binding(p=str(registry.LEAN.lastChecked), o=NOW.isoformat()),
@@ -91,6 +110,7 @@ def test_get_entry_reconstructs_all_fields():
 
     assert entry.uri == "https://example.org/catalog/1"
     assert entry.url == "https://example.org/1.ttl"
+    assert entry.title == "Example Catalog"
     assert entry.status == "accept_with_warning"
     assert entry.consecutive_failures == 2
     assert entry.last_checked == NOW
@@ -98,7 +118,7 @@ def test_get_entry_reconstructs_all_fields():
     assert entry.warnings == ["DataService x is dead"]
 
 
-def test_list_entries_queries_distinct_subjects_then_fetches_each(mocker):
+def test_list_entries_queries_sorted_subjects_then_fetches_each(mocker):
     store = Mock()
     store.sparql_select.return_value = _sparql_results([
         _binding(uri="https://example.org/1"),
@@ -112,6 +132,36 @@ def test_list_entries_queries_distinct_subjects_then_fetches_each(mocker):
     entries = registry.list_entries(store)
 
     assert [e.uri for e in entries] == ["https://example.org/1", "https://example.org/2"]
+    query = store.sparql_select.call_args.args[0]
+    assert "ORDER BY ?sortkey" in query
+    assert "LIMIT" not in query
+    assert "OFFSET 0" in query
+
+
+def test_list_entries_applies_limit_and_offset_to_the_sparql_query(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store, limit=25, offset=50)
+
+    query = store.sparql_select.call_args.args[0]
+    assert "LIMIT 25" in query
+    assert "OFFSET 50" in query
+
+
+def test_count_entries_reads_count_binding():
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([_binding(count="42")])
+
+    assert registry.count_entries(store) == 42
+
+
+def test_count_entries_returns_zero_when_no_binding():
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+
+    assert registry.count_entries(store) == 0
 
 
 def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
@@ -119,10 +169,13 @@ def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
     mock_upsert = mocker.patch("lean_fdp_index.registry.upsert_entry")
     report = QcReport(verdict=Verdict.ACCEPT_WITH_WARNING, reason="1 dead", warnings=["w"])
 
-    entry = registry.upsert_on_success(store, "https://example.org/1", "https://example.org/1.ttl", report, NOW)
+    entry = registry.upsert_on_success(
+        store, "https://example.org/1", "https://example.org/1.ttl", report, NOW, title="My Catalog"
+    )
 
     assert entry.consecutive_failures == 0
     assert entry.last_success == NOW
     assert entry.status == "accept_with_warning"
     assert entry.warnings == ["w"]
+    assert entry.title == "My Catalog"
     mock_upsert.assert_called_once_with(store, entry)

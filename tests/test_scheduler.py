@@ -31,7 +31,9 @@ def test_should_not_delete_after_exactly_seven_days():
 def test_recheck_entry_resets_failures_on_success(mocker):
     mocker.patch(
         "lean_fdp_index.scheduler.ingest_module.ingest",
-        return_value=Mock(verdict=Verdict.ACCEPT, report=QcReport(verdict=Verdict.ACCEPT, reason="ok")),
+        return_value=Mock(
+            verdict=Verdict.ACCEPT, report=QcReport(verdict=Verdict.ACCEPT, reason="ok"), title="Example Title"
+        ),
     )
     mock_upsert = mocker.patch("lean_fdp_index.scheduler.registry.upsert_on_success")
     entry = RegistryEntry(uri="u", url="x", consecutive_failures=2)
@@ -40,7 +42,9 @@ def test_recheck_entry_resets_failures_on_success(mocker):
     action = scheduler.recheck_entry(entry, store, NOW)
 
     assert action == "kept"
-    mock_upsert.assert_called_once_with(store, "u", "x", mock_upsert.call_args.args[3], NOW)
+    mock_upsert.assert_called_once_with(
+        store, "u", "x", mock_upsert.call_args.args[3], NOW, title="Example Title"
+    )
     store.delete_graph.assert_not_called()
 
 

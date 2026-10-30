@@ -17,6 +17,7 @@ def _entry_to_dict(entry: registry.RegistryEntry) -> dict:
         "uri": entry.uri,
         "url": entry.url,
         "title": entry.title,
+        "type": entry.resource_type,
         "status": entry.status,
         "consecutive_failures": entry.consecutive_failures,
         "last_checked": entry.last_checked.isoformat() if entry.last_checked else None,

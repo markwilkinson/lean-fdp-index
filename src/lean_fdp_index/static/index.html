@@ -4,112 +4,131 @@
 <meta charset="utf-8">
 <title>Lean FDP Index</title>
 <style>
+  /* Palette/shadow tokens adapted from the templatemo_633_celadon template (static/
+     templatemo_633_celadon.zip) - its "clay" soft-UI card/button treatment, reused
+     here without its Google Fonts import or any of its page-specific markup/JS. */
   :root {
-    --accent: #4f46e5;
-    --accent-dark: #4338ca;
-    --bg: #f3f4f6;
-    --card: #ffffff;
-    --border: #e5e7eb;
-    --text: #1f2937;
-    --muted: #6b7280;
-    --ok: #15803d;
-    --ok-bg: #dcfce7;
-    --warn: #b45309;
-    --warn-bg: #fef3c7;
-    --reject: #b91c1c;
-    --reject-bg: #fee2e2;
+    --canvas: #E8EDF7;
+    --plate: #F3F6FD;
+    --plate-2: #EAF0FA;
+    --sunk: #DCE4F3;
+    --ink: #232D3C;
+    --ink-2: #67758B;
+    --jade: #7CCFB0;
+    --jade-ink: #2A7A62;
+    --jade-bg: #E3F6EE;
+    --coral: #E8735C;
+    --coral-bg: #FBE8E4;
+    --amber: #B45309;
+    --amber-bg: #FBEFD9;
+    --line: rgba(35, 45, 60, .09);
+    --r: 20px;
+    --r-sm: 12px;
+    --clay: 0 16px 28px -16px rgba(35, 45, 60, .28), 0 6px 12px -8px rgba(35, 45, 60, .14),
+            inset 2px 3px 4px 0 rgba(255, 255, 255, .9), inset -3px -5px 9px 0 rgba(35, 45, 60, .07);
+    --well: inset 3px 4px 9px -2px rgba(35, 45, 60, .18), inset -2px -3px 6px 0 rgba(255, 255, 255, .85);
+    --lift: 0 8px 14px -9px rgba(35, 45, 60, .5), 0 2px 4px -2px rgba(35, 45, 60, .14);
+    --gloss: linear-gradient(180deg, #FEFEFF 0%, #F5F8FD 46%, #E9EFFA 46.01%, #DEE7F6 100%);
+    --gloss-jade: linear-gradient(180deg, #B2E7D2 0%, #90D9BD 46%, #6BC5A5 46.01%, #52B492 100%);
   }
   * { box-sizing: border-box; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     margin: 0;
     padding: 2.5rem 1.5rem;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--canvas);
+    color: var(--ink);
     line-height: 1.5;
   }
   .container { max-width: 68rem; margin: 0 auto; }
   h1 {
-    font-size: 1.6rem;
-    font-weight: 700;
-    margin: 0 0 0.25rem 0;
-    letter-spacing: -0.02em;
-  }
-  .subtitle { color: var(--muted); font-size: 0.95rem; margin: 0 0 1.5rem 0; }
-  .panel {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 0.75rem;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    padding: 1.25rem 1.5rem;
-    margin-bottom: 1.25rem;
-  }
-  .panel + .panel { margin-top: -0.25rem; }
-  label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { padding: 0.65rem 0.75rem; text-align: left; font-size: 0.9rem; }
-  thead th {
-    color: var(--muted);
+    font-size: 1.7rem;
     font-weight: 600;
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    border-bottom: 2px solid var(--border);
+    letter-spacing: -0.02em;
+    margin: 0 0 0.2rem 0;
   }
-  tbody tr { border-bottom: 1px solid var(--border); }
-  tbody tr:last-child { border-bottom: none; }
-  tbody tr:hover { background: #fafafa; }
+  .subtitle { color: var(--ink-2); font-size: 0.95rem; margin: 0 0 1.5rem 0; }
+  .panel {
+    background: linear-gradient(160deg, #FAFCFF, var(--plate) 46%, var(--plate-2));
+    border-radius: var(--r);
+    box-shadow: var(--clay);
+    padding: 1.4rem 1.6rem;
+    margin-bottom: 1.4rem;
+  }
+  label { font-size: 0.85rem; color: var(--ink-2); font-weight: 500; }
+  /* border-collapse: separate + border-spacing (not collapse) - box-shadow/radius on
+     <tr> don't render reliably under collapsed borders in most browsers. */
+  table { border-collapse: separate; border-spacing: 0 0.3rem; width: 100%; margin-top: -0.3rem; }
+  th, td { padding: 0.7rem 0.85rem; text-align: left; font-size: 0.88rem; }
+  thead th {
+    color: var(--ink-2);
+    font-weight: 600;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--line);
+  }
+  /* Alternating "shadowed" (sunken, var(--sunk)) / "clean" (flat var(--plate)) rows -
+     background-color only, not box-shadow, so it renders reliably everywhere; the
+     palette's own --sunk tone already reads as recessed next to --plate. */
+  tbody tr:nth-child(odd) td { background: var(--plate); }
+  tbody tr:nth-child(even) td { background: var(--sunk); }
+  tbody tr:hover td { filter: brightness(0.97); }
+  tbody td:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+  tbody td:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
   .pill {
     display: inline-block;
-    padding: 0.15rem 0.6rem;
+    padding: 0.2rem 0.7rem;
     border-radius: 999px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
   }
-  .pill.ok { color: var(--ok); background: var(--ok-bg); }
-  .pill.warn { color: var(--warn); background: var(--warn-bg); cursor: help; }
-  .pill.reject { color: var(--reject); background: var(--reject-bg); }
-  .warn-count { color: var(--warn); font-size: 0.8rem; font-weight: 600; cursor: help; }
+  .pill.ok { color: var(--jade-ink); background: var(--jade-bg); }
+  .pill.warn { color: var(--amber); background: var(--amber-bg); cursor: help; }
+  .pill.reject { color: var(--coral); background: var(--coral-bg); }
+  .warn-count { color: var(--amber); font-size: 0.8rem; font-weight: 600; cursor: help; }
   button {
     cursor: pointer;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    border-radius: 0.5rem;
-    padding: 0.4rem 0.85rem;
-    font-size: 0.85rem;
-    font-weight: 500;
+    border: 0;
+    background-image: var(--gloss);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 0.45rem 1.05rem;
+    font-size: 0.83rem;
+    font-weight: 600;
     margin-right: 0.4rem;
-    transition: background 0.1s, border-color 0.1s;
+    box-shadow: var(--lift);
+    transition: box-shadow .18s ease, transform .18s ease;
   }
-  button:hover { background: #f5f5f7; border-color: #d1d5db; }
-  button:disabled { opacity: 0.4; cursor: default; }
+  button:hover { transform: translateY(-1px); box-shadow: 0 12px 18px -10px rgba(35, 45, 60, .5), var(--lift); }
+  button:active { transform: translateY(1px); box-shadow: var(--well); }
+  button:disabled { opacity: 0.4; cursor: default; transform: none; box-shadow: none; }
   button[type="submit"], #register-form button {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
+    background-image: var(--gloss-jade);
+    color: #0E3A2E;
   }
-  button[type="submit"]:hover, #register-form button:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
-  button[data-action="delete"] { color: var(--reject); }
-  button[data-action="delete"]:hover { background: var(--reject-bg); border-color: var(--reject); }
+  button[data-action="delete"] { color: var(--coral); }
   #register-form, #key-form { display: flex; gap: 0.6rem; align-items: center; }
   #register-url, #api-key {
     flex: 1;
     max-width: 32rem;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    padding: 0.55rem 0.9rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--sunk);
+    box-shadow: var(--well);
     font-size: 0.9rem;
+    outline: none;
   }
-  #register-url:focus, #api-key:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #status { font-size: 0.9rem; min-height: 1.2em; font-weight: 500; }
-  #status.error { color: var(--reject); }
-  #status.ok { color: var(--ok); }
-  #status-detail { margin: 0.5rem 0 0 0; padding-left: 1.3rem; font-size: 0.85rem; color: var(--muted); }
-  #status-detail li.warn { color: var(--warn); }
-  #status-detail li.reject { color: var(--reject); }
-  .muted { color: var(--muted); }
-  #pager { margin-top: 1rem; display: flex; gap: 0.6rem; align-items: center; font-size: 0.85rem; color: var(--muted); }
+  #register-url:focus, #api-key:focus { box-shadow: var(--well), 0 0 0 3px rgba(42, 122, 98, .4); }
+  #status { font-size: 0.9rem; min-height: 1.2em; font-weight: 500; margin-top: 0.8rem; }
+  #status.error { color: var(--coral); }
+  #status.ok { color: var(--jade-ink); }
+  #status-detail { margin: 0.5rem 0 0 0; padding-left: 1.3rem; font-size: 0.85rem; color: var(--ink-2); }
+  #status-detail li.warn { color: var(--amber); }
+  #status-detail li.reject { color: var(--coral); }
+  .muted { color: var(--ink-2); }
+  #pager { margin-top: 1rem; display: flex; gap: 0.6rem; align-items: center; font-size: 0.85rem; color: var(--ink-2); }
 </style>
 </head>
 <body>
@@ -140,6 +159,7 @@
   <thead>
     <tr>
       <th>Title</th>
+      <th>Type</th>
       <th>URI</th>
       <th>Status</th>
       <th>Last checked</th>
@@ -236,6 +256,7 @@ function renderTable(entries) {
       : "";
     tr.innerHTML = `
       <td>${e.title ? escapeHtml(e.title) : '<span class="muted">(no title)</span>'}</td>
+      <td>${e.type ? escapeHtml(e.type) : '<span class="muted">?</span>'}</td>
       <td><a href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
       <td><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
       <td>${e.last_checked ? escapeHtml(e.last_checked) : '<span class="muted">never</span>'}</td>

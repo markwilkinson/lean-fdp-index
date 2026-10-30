@@ -19,3 +19,8 @@ sandbox/database/
 
 # Deployment secrets - deploy/env_template is the tracked example.
 **/.env
+
+# Vendor design-template source (palette/component reference for the admin UI's CSS,
+# 2026-10-30) - not served, not part of the installed package; only its design tokens
+# were adapted into static/index.html's own <style>.
+src/lean_fdp_index/static/templatemo_633_celadon.zip

@@ -155,7 +155,10 @@ def test_index_page_serves_html(client):
 
 def test_list_entries_returns_page_envelope_with_total(client, mocker):
     entries = [
-        RegistryEntry(uri="https://example.org/a", url="https://example.org/a", title="Apple", status="accept"),
+        RegistryEntry(
+            uri="https://example.org/a", url="https://example.org/a", title="Apple",
+            resource_type="Catalog", status="accept",
+        ),
         RegistryEntry(uri="https://example.org/b", url="https://example.org/b", title=None, status="reject"),
     ]
     mock_list = mocker.patch("lean_fdp_index.app.registry.list_entries", return_value=entries)
@@ -170,7 +173,9 @@ def test_list_entries_returns_page_envelope_with_total(client, mocker):
     assert body["offset"] == 10
     assert [e["uri"] for e in body["entries"]] == ["https://example.org/a", "https://example.org/b"]
     assert body["entries"][0]["title"] == "Apple"
+    assert body["entries"][0]["type"] == "Catalog"
     assert body["entries"][1]["title"] is None
+    assert body["entries"][1]["type"] is None
     mock_list.assert_called_once_with(mocker.ANY, limit=2, offset=10)
 
 

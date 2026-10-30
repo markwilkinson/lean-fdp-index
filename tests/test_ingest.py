@@ -50,8 +50,37 @@ def test_accept_path_loads_into_store(mocker):
 
     assert result.verdict == qc.Verdict.ACCEPT
     assert result.title == "Test Catalog"
+    assert result.resource_type == "Catalog"
     called_uris = [call.args[0] for call in store.put_graph.call_args_list]
     assert called_uris == ["https://example.org/catalog/1", "https://example.org/service/1"]
+
+
+def test_bundled_entity_resource_type_is_captured(mocker):
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert len(result.discovered) == 1
+    assert result.discovered[0].resource_type == "DataService"
+
+
+def test_fdp_root_falls_back_to_fdp_fairdatapoint_label(mocker):
+    """A real reference-implementation FDP root is typically typed fdp:FAIRDataPoint,
+    not any of the 4 core DCAT types - confirmed live against the real Duchenne FDP."""
+    fdp_doc = """
+    @prefix dct: <http://purl.org/dc/terms/> .
+    @prefix fdp: <https://w3id.org/fdp/fdp-o#> .
+
+    <https://example.org/fdp> a fdp:FAIRDataPoint ;
+        dct:title "Example FDP" .
+    """
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(fdp_doc, "turtle"))
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/fdp", "https://example.org/fdp", store)
+
+    assert result.resource_type == "FAIRDataPoint"
 
 
 def test_bundled_dataservice_is_split_into_its_own_graph(mocker):

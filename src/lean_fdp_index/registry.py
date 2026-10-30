@@ -13,6 +13,7 @@ class RegistryEntry:
     uri: str
     url: str
     title: str | None = None
+    resource_type: str | None = None
     status: str = "accept"
     consecutive_failures: int = 0
     last_checked: datetime.datetime | None = None
@@ -31,6 +32,8 @@ def entry_to_graph(entry: RegistryEntry) -> rdflib.Graph:
     g.add((subj, LEAN.registeredUrl, rdflib.Literal(entry.url)))
     if entry.title:
         g.add((subj, LEAN.title, rdflib.Literal(entry.title)))
+    if entry.resource_type:
+        g.add((subj, LEAN.resourceType, rdflib.Literal(entry.resource_type)))
     g.add((subj, LEAN.status, rdflib.Literal(entry.status)))
     g.add((subj, LEAN.consecutiveFailures, rdflib.Literal(entry.consecutive_failures)))
     if entry.last_checked is not None:
@@ -79,6 +82,8 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
             fields["url"] = val
         elif pred == str(LEAN.title):
             fields["title"] = val
+        elif pred == str(LEAN.resourceType):
+            fields["resource_type"] = val
         elif pred == str(LEAN.status):
             fields["status"] = val
         elif pred == str(LEAN.consecutiveFailures):
@@ -136,18 +141,26 @@ def list_entries(store, limit: int | None = None, offset: int = 0) -> list[Regis
 
 
 def upsert_on_success(
-    store, uri: str, url: str, report, now: datetime.datetime, title: str | None = None
+    store,
+    uri: str,
+    url: str,
+    report,
+    now: datetime.datetime,
+    title: str | None = None,
+    resource_type: str | None = None,
 ) -> RegistryEntry:
     """Called whenever an ingest succeeds (accept or accept_with_warning) - by the fresh-
     registration endpoint and by a re-check alike. Always resets the failure streak, since a
     successful ingest is by definition not a failure.
 
-    `title` is cached here purely so the listing UI can sort/page without a second,
-    cross-graph query per entry (see list_entries) - it is not itself operational state."""
+    `title`/`resource_type` are cached here purely so the listing UI can sort/page and
+    show a Type column without a second, cross-graph query per entry (see list_entries) -
+    neither is itself operational state."""
     entry = RegistryEntry(
         uri=uri,
         url=url,
         title=title,
+        resource_type=resource_type,
         status=report.verdict.value,
         consecutive_failures=0,
         last_checked=now,

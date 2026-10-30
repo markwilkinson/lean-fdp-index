@@ -2,9 +2,36 @@ import datetime
 from dataclasses import dataclass, field
 
 import rdflib
-from rdflib.namespace import DCTERMS
+from rdflib.namespace import DCTERMS, RDF
 
 from . import beacon, fetch, normalize, qc, registry, traverse
+from .vocab import DCAT, FDP
+
+# Preference order for the human-readable "type" column: the 4 core DCAT types (an
+# entity normally has at most one of these), then the FDP reference implementation's
+# own root type, covering the common real-world shapes seen live against the Duchenne
+# FDP (a root typed fdp:FAIRDataPoint, not any core DCAT type at all).
+_TYPE_LABEL_PRIORITY = [DCAT.Catalog, DCAT.Dataset, DCAT.Distribution, DCAT.DataService, FDP.FAIRDataPoint]
+
+
+def _local_name(uri_ref: rdflib.URIRef) -> str:
+    s = str(uri_ref)
+    return s.rsplit("#", 1)[-1] if "#" in s else s.rsplit("/", 1)[-1]
+
+
+def _type_of(graph: rdflib.Graph, uri: str) -> str | None:
+    """A short, human-readable label for the admin UI's Type column - "Catalog",
+    "Dataset", "DataService", "FAIRDataPoint"... Falls back to whatever other type is
+    present (excluding dcat:Resource, which normalize.py injects onto everything core
+    and so is never informative on its own) rather than leaving the column blank."""
+    types = set(graph.objects(rdflib.URIRef(uri), RDF.type))
+    for candidate in _TYPE_LABEL_PRIORITY:
+        if candidate in types:
+            return _local_name(candidate)
+    others = types - {DCAT.Resource}
+    if others:
+        return _local_name(next(iter(others)))
+    return None
 
 
 @dataclass
@@ -17,6 +44,7 @@ class EntityResult:
     url: str
     verdict: qc.Verdict
     title: str | None = None
+    resource_type: str | None = None
     reason: str = ""
     warnings: list[str] = field(default_factory=list)
 
@@ -34,6 +62,7 @@ class IngestResult:
     error: str | None = None
     triples_normalized: int = 0
     title: str | None = None
+    resource_type: str | None = None
     discovered: list[EntityResult] = field(default_factory=list)
 
 
@@ -70,14 +99,21 @@ def _split_bundled_entities(
         entity_graph = traverse.describe(graph, entity)
         entity_uri = str(entity)
         entity_title = _title_of(entity_graph, entity_uri)
+        entity_type = _type_of(entity_graph, entity_uri)
         store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
         report = qc.QcReport(
             verdict=qc.Verdict.ACCEPT,
             reason=f"bundled within {root_uri}",
             triple_count=len(entity_graph),
         )
-        registry.upsert_on_success(store, entity_uri, url, report, now, title=entity_title)
-        results.append(EntityResult(uri=entity_uri, url=url, verdict=report.verdict, title=entity_title))
+        registry.upsert_on_success(
+            store, entity_uri, url, report, now, title=entity_title, resource_type=entity_type
+        )
+        results.append(
+            EntityResult(
+                uri=entity_uri, url=url, verdict=report.verdict, title=entity_title, resource_type=entity_type
+            )
+        )
     return results
 
 
@@ -124,10 +160,11 @@ def ingest(
         return IngestResult(verdict=qc.Verdict.REJECT, error=fmt_or_error)
 
     title = _title_of(graph, uri)
+    resource_type = _type_of(graph, uri)
 
     report = qc.run_qc(graph, uri, url_checker, beacon_checker)
     if report.verdict == qc.Verdict.REJECT:
-        return IngestResult(verdict=report.verdict, report=report, title=title)
+        return IngestResult(verdict=report.verdict, report=report, title=title, resource_type=resource_type)
 
     added = normalize.inject_has_part(graph)
     added += normalize.inject_dcat_resource_type(graph)
@@ -146,7 +183,7 @@ def ingest(
 
     turtle = graph.serialize(format="turtle")
     store.put_graph(uri, turtle)
-    registry.upsert_on_success(store, uri, url, report, now, title=title)
+    registry.upsert_on_success(store, uri, url, report, now, title=title, resource_type=resource_type)
 
     discovered = _split_bundled_entities(graph, uri, url, store, now)
 
@@ -163,6 +200,7 @@ def ingest(
                 url=child_uri,
                 verdict=child_result.verdict,
                 title=child_result.title,
+                resource_type=child_result.resource_type,
                 reason=child_result.error or (child_result.report.reason if child_result.report else ""),
                 warnings=child_result.report.warnings if child_result.report else [],
             )
@@ -170,5 +208,10 @@ def ingest(
         discovered.extend(child_result.discovered)
 
     return IngestResult(
-        verdict=report.verdict, report=report, triples_normalized=added, title=title, discovered=discovered
+        verdict=report.verdict,
+        report=report,
+        triples_normalized=added,
+        title=title,
+        resource_type=resource_type,
+        discovered=discovered,
     )

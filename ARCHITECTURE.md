@@ -1,4 +1,4 @@
-# Frugal FDP Index — architecture & design decisions
+# Lean FDP Index — architecture & design decisions
 
 *Written for: the ERDERA Data Services Hub team (WP13–15) and anyone maintaining or extending this
 index. Captures the architecture agreed between Mark Wilkinson and Claude on 2026-10-23, including
@@ -230,11 +230,11 @@ No application-level database — everything is RDF, queryable through the one p
 
 ### Ingestion/registration service
 
-Python (`rdflib` + Flask). `src/frugal_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
+Python (`rdflib` + Flask). `src/lean_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
 check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `beacon.py`
 (live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol + Digest auth), `registry.py`
 (registry-graph RDF), `ingest.py` (orchestration), `app.py` (`POST /entries`, Bearer/API-key
-protected), `cli.py` (`register`/`recheck-all`, installs as the `frugal-fdp-index` command),
+protected), `cli.py` (`register`/`recheck-all`, installs as the `lean-fdp-index` command),
 `wsgi.py` (dev-server entry point). Pipeline:
 
 1. Fetch `url` (content-negotiated GET: turtle → json-ld → rdf/xml fallback, timeout).

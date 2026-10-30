@@ -10,9 +10,9 @@ from .store import VirtuosoStore
 
 
 def _store_from_env() -> VirtuosoStore:
-    base_url = os.environ["FRUGAL_FDP_INDEX_VIRTUOSO_URL"]
-    user = os.environ.get("FRUGAL_FDP_INDEX_VIRTUOSO_USER", "dba")
-    password = os.environ["FRUGAL_FDP_INDEX_VIRTUOSO_PASSWORD"]
+    base_url = os.environ["LEAN_FDP_INDEX_VIRTUOSO_URL"]
+    user = os.environ.get("LEAN_FDP_INDEX_VIRTUOSO_USER", "dba")
+    password = os.environ["LEAN_FDP_INDEX_VIRTUOSO_PASSWORD"]
     return VirtuosoStore(base_url, auth=(user, password))
 
 
@@ -55,7 +55,7 @@ def cmd_recheck_all(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="frugal-fdp-index")
+    parser = argparse.ArgumentParser(prog="lean-fdp-index")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_register = sub.add_parser("register", help="Register (or re-ingest) one resource URI -> fetch URL tuple")

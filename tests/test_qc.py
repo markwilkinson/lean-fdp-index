@@ -1,6 +1,6 @@
 import rdflib
 
-from frugal_fdp_index import qc
+from lean_fdp_index import qc
 from tests.conftest import (
     EATRIS_CATALOG_URI,
     MIXED_DEAD_CATALOG_URI,

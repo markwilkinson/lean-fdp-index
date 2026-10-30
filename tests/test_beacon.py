@@ -1,6 +1,6 @@
 import requests
 
-from frugal_fdp_index import beacon
+from lean_fdp_index import beacon
 
 
 class FakeResponse:
@@ -17,7 +17,7 @@ class FakeResponse:
 
 def test_detects_beaconid_in_meta(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         return_value=FakeResponse(json_data={"meta": {"beaconId": "org.example.beacon"}, "response": {}}),
     )
 
@@ -29,7 +29,7 @@ def test_detects_beaconid_in_meta(mocker):
 
 def test_detects_beaconid_case_insensitively(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         return_value=FakeResponse(json_data={"meta": {"BeaconID": "org.example.beacon"}}),
     )
 
@@ -40,7 +40,7 @@ def test_detects_beaconid_case_insensitively(mocker):
 
 def test_plain_json_with_no_beaconid_is_not_a_beacon(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         return_value=FakeResponse(json_data={"hello": "world"}),
     )
 
@@ -51,7 +51,7 @@ def test_plain_json_with_no_beaconid_is_not_a_beacon(mocker):
 
 
 def test_non_200_is_not_a_beacon(mocker):
-    mocker.patch("frugal_fdp_index.beacon.requests.get", return_value=FakeResponse(status_code=404))
+    mocker.patch("lean_fdp_index.beacon.requests.get", return_value=FakeResponse(status_code=404))
 
     looks_like_beacon, detail = beacon.probe_looks_like_beacon("https://example.org/missing")
 
@@ -61,7 +61,7 @@ def test_non_200_is_not_a_beacon(mocker):
 
 def test_non_json_response_is_not_a_beacon(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         return_value=FakeResponse(json_data=None, raise_json_error=True),
     )
 
@@ -73,7 +73,7 @@ def test_non_json_response_is_not_a_beacon(mocker):
 
 def test_connection_error_never_raises(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         side_effect=requests.exceptions.ConnectionError("refused"),
     )
 
@@ -85,7 +85,7 @@ def test_connection_error_never_raises(mocker):
 
 def test_deeply_nested_beaconid_is_found(mocker):
     mocker.patch(
-        "frugal_fdp_index.beacon.requests.get",
+        "lean_fdp_index.beacon.requests.get",
         return_value=FakeResponse(json_data={"a": {"b": {"c": [{"beaconId": "x"}]}}}),
     )
 

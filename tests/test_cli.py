@@ -2,22 +2,22 @@ from unittest.mock import Mock
 
 import pytest
 
-from frugal_fdp_index import cli
-from frugal_fdp_index.qc import QcReport, Verdict
-from frugal_fdp_index.registry import RegistryEntry
+from lean_fdp_index import cli
+from lean_fdp_index.qc import QcReport, Verdict
+from lean_fdp_index.registry import RegistryEntry
 
 
 @pytest.fixture(autouse=True)
 def virtuoso_env(monkeypatch):
-    monkeypatch.setenv("FRUGAL_FDP_INDEX_VIRTUOSO_URL", "http://localhost:18892")
-    monkeypatch.setenv("FRUGAL_FDP_INDEX_VIRTUOSO_PASSWORD", "dba")
+    monkeypatch.setenv("LEAN_FDP_INDEX_VIRTUOSO_URL", "http://localhost:18892")
+    monkeypatch.setenv("LEAN_FDP_INDEX_VIRTUOSO_PASSWORD", "dba")
 
 
 def test_register_accept_writes_registry_and_returns_zero(mocker):
     report = QcReport(verdict=Verdict.ACCEPT, reason="ok")
-    mocker.patch("frugal_fdp_index.cli.VirtuosoStore")
-    mocker.patch("frugal_fdp_index.cli.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_upsert = mocker.patch("frugal_fdp_index.cli.registry.upsert_on_success")
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+    mocker.patch("lean_fdp_index.cli.ingest_module.ingest", return_value=Mock(error=None, report=report))
+    mock_upsert = mocker.patch("lean_fdp_index.cli.registry.upsert_on_success")
 
     code = cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])
 
@@ -26,12 +26,12 @@ def test_register_accept_writes_registry_and_returns_zero(mocker):
 
 
 def test_register_reject_does_not_write_registry_and_returns_nonzero(mocker, capsys):
-    mocker.patch("frugal_fdp_index.cli.VirtuosoStore")
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
     mocker.patch(
-        "frugal_fdp_index.cli.ingest_module.ingest",
+        "lean_fdp_index.cli.ingest_module.ingest",
         return_value=Mock(error="empty harvest", report=None),
     )
-    mock_upsert = mocker.patch("frugal_fdp_index.cli.registry.upsert_on_success")
+    mock_upsert = mocker.patch("lean_fdp_index.cli.registry.upsert_on_success")
 
     code = cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])
 
@@ -41,13 +41,13 @@ def test_register_reject_does_not_write_registry_and_returns_nonzero(mocker, cap
 
 
 def test_recheck_all_reports_kept_and_deleted(mocker, capsys):
-    mocker.patch("frugal_fdp_index.cli.VirtuosoStore")
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
     entries = [
         RegistryEntry(uri="https://example.org/alive", url="x"),
         RegistryEntry(uri="https://example.org/dying", url="y", consecutive_failures=2),
     ]
-    mocker.patch("frugal_fdp_index.cli.registry.list_entries", return_value=entries)
-    mocker.patch("frugal_fdp_index.cli.scheduler.recheck_entry", side_effect=["kept", "deleted"])
+    mocker.patch("lean_fdp_index.cli.registry.list_entries", return_value=entries)
+    mocker.patch("lean_fdp_index.cli.scheduler.recheck_entry", side_effect=["kept", "deleted"])
 
     code = cli.main(["recheck-all"])
 
@@ -57,7 +57,7 @@ def test_recheck_all_reports_kept_and_deleted(mocker, capsys):
 
 
 def test_missing_required_env_var_raises(monkeypatch):
-    monkeypatch.delenv("FRUGAL_FDP_INDEX_VIRTUOSO_PASSWORD", raising=False)
+    monkeypatch.delenv("LEAN_FDP_INDEX_VIRTUOSO_PASSWORD", raising=False)
 
     with pytest.raises(KeyError):
         cli.main(["register", "https://example.org/1", "https://example.org/1.ttl"])

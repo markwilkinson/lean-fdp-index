@@ -1,8 +1,8 @@
 import datetime
 from unittest.mock import Mock
 
-from frugal_fdp_index import registry
-from frugal_fdp_index.qc import QcReport, Verdict
+from lean_fdp_index import registry
+from lean_fdp_index.qc import QcReport, Verdict
 
 NOW = datetime.datetime(2026, 10, 23, 12, 0, 0)
 
@@ -22,9 +22,9 @@ def test_entry_to_graph_includes_core_fields():
 
     subj = next(iter(g.subjects()))
     assert str(subj) == entry.uri
-    assert (subj, registry.FRUGAL.registeredUrl, None) in g
-    assert (subj, registry.FRUGAL.status, None) in g
-    assert len(list(g.objects(subj, registry.FRUGAL.warning))) == 1
+    assert (subj, registry.LEAN.registeredUrl, None) in g
+    assert (subj, registry.LEAN.status, None) in g
+    assert len(list(g.objects(subj, registry.LEAN.warning))) == 1
 
 
 def test_entry_to_graph_omits_unset_timestamps():
@@ -33,8 +33,8 @@ def test_entry_to_graph_omits_unset_timestamps():
     g = registry.entry_to_graph(entry)
 
     subj = next(iter(g.subjects()))
-    assert not list(g.objects(subj, registry.FRUGAL.lastChecked))
-    assert not list(g.objects(subj, registry.FRUGAL.lastSuccess))
+    assert not list(g.objects(subj, registry.LEAN.lastChecked))
+    assert not list(g.objects(subj, registry.LEAN.lastSuccess))
 
 
 def test_upsert_entry_scopes_delete_and_insert_to_registry_graph():
@@ -79,12 +79,12 @@ def test_get_entry_returns_none_when_not_registered():
 def test_get_entry_reconstructs_all_fields():
     store = Mock()
     store.sparql_select.return_value = _sparql_results([
-        _binding(p=str(registry.FRUGAL.registeredUrl), o="https://example.org/1.ttl"),
-        _binding(p=str(registry.FRUGAL.status), o="accept_with_warning"),
-        _binding(p=str(registry.FRUGAL.consecutiveFailures), o="2"),
-        _binding(p=str(registry.FRUGAL.lastChecked), o=NOW.isoformat()),
-        _binding(p=str(registry.FRUGAL.lastSuccess), o=NOW.isoformat()),
-        _binding(p=str(registry.FRUGAL.warning), o="DataService x is dead"),
+        _binding(p=str(registry.LEAN.registeredUrl), o="https://example.org/1.ttl"),
+        _binding(p=str(registry.LEAN.status), o="accept_with_warning"),
+        _binding(p=str(registry.LEAN.consecutiveFailures), o="2"),
+        _binding(p=str(registry.LEAN.lastChecked), o=NOW.isoformat()),
+        _binding(p=str(registry.LEAN.lastSuccess), o=NOW.isoformat()),
+        _binding(p=str(registry.LEAN.warning), o="DataService x is dead"),
     ])
 
     entry = registry.get_entry(store, "https://example.org/catalog/1")
@@ -105,7 +105,7 @@ def test_list_entries_queries_distinct_subjects_then_fetches_each(mocker):
         _binding(uri="https://example.org/2"),
     ])
     mocker.patch(
-        "frugal_fdp_index.registry.get_entry",
+        "lean_fdp_index.registry.get_entry",
         side_effect=lambda s, u: registry.RegistryEntry(uri=u, url=u + ".ttl"),
     )
 
@@ -116,7 +116,7 @@ def test_list_entries_queries_distinct_subjects_then_fetches_each(mocker):
 
 def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
     store = Mock()
-    mock_upsert = mocker.patch("frugal_fdp_index.registry.upsert_entry")
+    mock_upsert = mocker.patch("lean_fdp_index.registry.upsert_entry")
     report = QcReport(verdict=Verdict.ACCEPT_WITH_WARNING, reason="1 dead", warnings=["w"])
 
     entry = registry.upsert_on_success(store, "https://example.org/1", "https://example.org/1.ttl", report, NOW)

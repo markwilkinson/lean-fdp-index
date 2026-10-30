@@ -1,7 +1,7 @@
 import rdflib
 from rdflib.namespace import DCTERMS, RDF
 
-from frugal_fdp_index import normalize
+from lean_fdp_index import normalize
 
 DCAT = rdflib.Namespace("http://www.w3.org/ns/dcat#")
 EJP = rdflib.Namespace("https://w3id.org/ejp-rd/vocabulary#")

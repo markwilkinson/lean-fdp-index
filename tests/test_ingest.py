@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from frugal_fdp_index import fetch, ingest, qc
+from lean_fdp_index import fetch, ingest, qc
 
 TURTLE = """
 @prefix dcat: <http://www.w3.org/ns/dcat#> .
@@ -23,7 +23,7 @@ def _mock_store():
 
 
 def test_accept_path_loads_into_store(mocker):
-    mocker.patch("frugal_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
     store = _mock_store()
     checker = lambda u: (True, "HTTP 200")
 
@@ -37,7 +37,7 @@ def test_accept_path_loads_into_store(mocker):
 
 
 def test_accept_with_warning_still_loads_into_store(mocker):
-    mocker.patch("frugal_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
     store = _mock_store()
     checker = lambda u: (False, "connection refused")
 
@@ -48,7 +48,7 @@ def test_accept_with_warning_still_loads_into_store(mocker):
 
 
 def test_severe_failure_never_touches_store(mocker):
-    mocker.patch("frugal_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
     store = _mock_store()
 
     result = ingest.ingest("https://not-in-the-graph.example/", "https://example.org/catalog/1", store)
@@ -59,7 +59,7 @@ def test_severe_failure_never_touches_store(mocker):
 
 def test_fetch_error_is_rejected_without_touching_store(mocker):
     mocker.patch(
-        "frugal_fdp_index.ingest.fetch.fetch_rdf",
+        "lean_fdp_index.ingest.fetch.fetch_rdf",
         side_effect=fetch.FetchError("could not retrieve RDF: connection refused"),
     )
     store = _mock_store()
@@ -72,7 +72,7 @@ def test_fetch_error_is_rejected_without_touching_store(mocker):
 
 
 def test_unparseable_rdf_is_rejected(mocker):
-    mocker.patch("frugal_fdp_index.ingest.fetch.fetch_rdf", return_value=("this is not valid turtle {{{", "turtle"))
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=("this is not valid turtle {{{", "turtle"))
     store = _mock_store()
 
     result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)

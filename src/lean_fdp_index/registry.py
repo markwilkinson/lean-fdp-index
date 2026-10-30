@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 import rdflib
 from rdflib.namespace import XSD
 
-REGISTRY_GRAPH = "https://w3id.org/frugal-fdp-index/registry"
-FRUGAL = rdflib.Namespace("https://w3id.org/frugal-fdp-index/vocab#")
+REGISTRY_GRAPH = "https://w3id.org/lean-fdp-index/registry"
+LEAN = rdflib.Namespace("https://w3id.org/lean-fdp-index/vocab#")
 
 
 @dataclass
@@ -27,15 +27,15 @@ def entry_to_graph(entry: RegistryEntry) -> rdflib.Graph:
     """Serializes one registry entry as RDF triples, ready to upsert into REGISTRY_GRAPH."""
     g = rdflib.Graph()
     subj = rdflib.URIRef(entry.uri)
-    g.add((subj, FRUGAL.registeredUrl, rdflib.Literal(entry.url)))
-    g.add((subj, FRUGAL.status, rdflib.Literal(entry.status)))
-    g.add((subj, FRUGAL.consecutiveFailures, rdflib.Literal(entry.consecutive_failures)))
+    g.add((subj, LEAN.registeredUrl, rdflib.Literal(entry.url)))
+    g.add((subj, LEAN.status, rdflib.Literal(entry.status)))
+    g.add((subj, LEAN.consecutiveFailures, rdflib.Literal(entry.consecutive_failures)))
     if entry.last_checked is not None:
-        g.add((subj, FRUGAL.lastChecked, _lit(entry.last_checked)))
+        g.add((subj, LEAN.lastChecked, _lit(entry.last_checked)))
     if entry.last_success is not None:
-        g.add((subj, FRUGAL.lastSuccess, _lit(entry.last_success)))
+        g.add((subj, LEAN.lastSuccess, _lit(entry.last_success)))
     for w in entry.warnings:
-        g.add((subj, FRUGAL.warning, rdflib.Literal(w)))
+        g.add((subj, LEAN.warning, rdflib.Literal(w)))
     return g
 
 
@@ -72,17 +72,17 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
     fields: dict = {"uri": uri, "warnings": []}
     for row in bindings:
         pred, val = row["p"]["value"], row["o"]["value"]
-        if pred == str(FRUGAL.registeredUrl):
+        if pred == str(LEAN.registeredUrl):
             fields["url"] = val
-        elif pred == str(FRUGAL.status):
+        elif pred == str(LEAN.status):
             fields["status"] = val
-        elif pred == str(FRUGAL.consecutiveFailures):
+        elif pred == str(LEAN.consecutiveFailures):
             fields["consecutive_failures"] = int(val)
-        elif pred == str(FRUGAL.lastChecked):
+        elif pred == str(LEAN.lastChecked):
             fields["last_checked"] = _parse_dt(val)
-        elif pred == str(FRUGAL.lastSuccess):
+        elif pred == str(LEAN.lastSuccess):
             fields["last_success"] = _parse_dt(val)
-        elif pred == str(FRUGAL.warning):
+        elif pred == str(LEAN.warning):
             fields["warnings"].append(val)
 
     return RegistryEntry(**fields)

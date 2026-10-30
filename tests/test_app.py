@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from frugal_fdp_index.app import create_app
-from frugal_fdp_index.qc import DataServiceCheck, QcReport, Verdict
+from lean_fdp_index.app import create_app
+from lean_fdp_index.qc import DataServiceCheck, QcReport, Verdict
 
 
 @pytest.fixture
@@ -35,8 +35,8 @@ def test_missing_fields_is_bad_request(client):
 
 def test_accept_returns_201_and_writes_registry(client, mocker):
     report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
-    mocker.patch("frugal_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_registry = mocker.patch("frugal_fdp_index.app.registry.upsert_on_success")
+    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
+    mock_registry = mocker.patch("lean_fdp_index.app.registry.upsert_on_success")
 
     r = client.post(
         "/entries",
@@ -52,8 +52,8 @@ def test_accept_returns_201_and_writes_registry(client, mocker):
 
 def test_reject_returns_422_and_does_not_touch_registry(client, mocker):
     report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
-    mocker.patch("frugal_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
-    mock_registry = mocker.patch("frugal_fdp_index.app.registry.upsert_on_success")
+    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
+    mock_registry = mocker.patch("lean_fdp_index.app.registry.upsert_on_success")
 
     r = client.post(
         "/entries",
@@ -73,7 +73,7 @@ def test_accept_with_warning_returns_201_with_warnings_listed(client, mocker):
         dataservice_checks=[DataServiceCheck("https://x/ds", [], "endpointURL", "https://x/ds", False, "HTTP 404")],
         warnings=["DataService https://x/ds is dead: HTTP 404"],
     )
-    mocker.patch("frugal_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
+    mocker.patch("lean_fdp_index.app.ingest_module.ingest", return_value=Mock(error=None, report=report))
 
     r = client.post(
         "/entries",

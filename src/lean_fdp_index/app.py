@@ -10,7 +10,7 @@ from .qc import Verdict
 
 def create_app(store, api_key: str | None = None) -> Flask:
     app = Flask(__name__)
-    api_key = api_key or os.environ.get("FRUGAL_FDP_INDEX_API_KEY")
+    api_key = api_key or os.environ.get("LEAN_FDP_INDEX_API_KEY")
 
     @app.post("/entries")
     def register_entry():

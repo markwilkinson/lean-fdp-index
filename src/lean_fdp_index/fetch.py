@@ -2,7 +2,7 @@ import time
 
 import requests
 
-USER_AGENT = "Mozilla/5.0 (Frugal-FDP-Index-Ingestion/1.0; +https://erdera.org/)"
+USER_AGENT = "Mozilla/5.0 (Lean-FDP-Index-Ingestion/1.0; +https://erdera.org/)"
 DEFAULT_TIMEOUT = 15
 RDF_MIME_PRIORITY = [
     ("text/turtle", "turtle"),

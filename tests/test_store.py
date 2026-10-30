@@ -4,7 +4,7 @@ import pytest
 
 from requests.auth import HTTPDigestAuth
 
-from frugal_fdp_index.store import VirtuosoError, VirtuosoStore
+from lean_fdp_index.store import VirtuosoError, VirtuosoStore
 
 
 class FakeResponse:
@@ -14,7 +14,7 @@ class FakeResponse:
 
 
 def test_put_graph_sends_turtle_to_graph_crud_endpoint(mocker):
-    mock_put = mocker.patch("frugal_fdp_index.store.requests.put", return_value=FakeResponse(201))
+    mock_put = mocker.patch("lean_fdp_index.store.requests.put", return_value=FakeResponse(201))
     store = VirtuosoStore("http://localhost:8890", auth=("dba", "secret"))
 
     store.put_graph("https://example.org/catalog/1", "<a> <b> <c> .")
@@ -30,7 +30,7 @@ def test_put_graph_sends_turtle_to_graph_crud_endpoint(mocker):
 
 
 def test_put_graph_raises_on_unexpected_status(mocker):
-    mocker.patch("frugal_fdp_index.store.requests.put", return_value=FakeResponse(500, "boom"))
+    mocker.patch("lean_fdp_index.store.requests.put", return_value=FakeResponse(500, "boom"))
     store = VirtuosoStore("http://localhost:8890")
 
     with pytest.raises(VirtuosoError):
@@ -38,7 +38,7 @@ def test_put_graph_raises_on_unexpected_status(mocker):
 
 
 def test_delete_graph_treats_404_as_success(mocker):
-    mocker.patch("frugal_fdp_index.store.requests.delete", return_value=FakeResponse(404))
+    mocker.patch("lean_fdp_index.store.requests.delete", return_value=FakeResponse(404))
     store = VirtuosoStore("http://localhost:8890")
 
     store.delete_graph("https://example.org/catalog/1")  # should not raise
@@ -46,7 +46,7 @@ def test_delete_graph_treats_404_as_success(mocker):
 
 def test_sparql_select_hits_public_endpoint_with_json_format(mocker):
     mock_get = mocker.patch(
-        "frugal_fdp_index.store.requests.get",
+        "lean_fdp_index.store.requests.get",
         return_value=type("R", (), {"status_code": 200, "json": lambda self: {"results": {}}})(),
     )
     store = VirtuosoStore("http://localhost:8890")
@@ -60,12 +60,12 @@ def test_sparql_select_hits_public_endpoint_with_json_format(mocker):
 
 @pytest.mark.integration
 def test_against_real_virtuoso():
-    base_url = os.environ.get("FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL")
+    base_url = os.environ.get("LEAN_FDP_INDEX_TEST_VIRTUOSO_URL")
     if not base_url:
-        pytest.skip("set FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL to run against a real Virtuoso instance")
+        pytest.skip("set LEAN_FDP_INDEX_TEST_VIRTUOSO_URL to run against a real Virtuoso instance")
 
-    store = VirtuosoStore(base_url, auth=("dba", os.environ.get("FRUGAL_FDP_INDEX_TEST_VIRTUOSO_PASSWORD", "dba")))
-    graph_uri = "https://example.org/frugal-fdp-index-test/smoke-test"
+    store = VirtuosoStore(base_url, auth=("dba", os.environ.get("LEAN_FDP_INDEX_TEST_VIRTUOSO_PASSWORD", "dba")))
+    graph_uri = "https://example.org/lean-fdp-index-test/smoke-test"
     store.put_graph(graph_uri, f"<{graph_uri}> <http://purl.org/dc/terms/title> \"smoke test\" .")
 
     result = store.sparql_select(f"SELECT * WHERE {{ GRAPH <{graph_uri}> {{ ?s ?p ?o }} }}")

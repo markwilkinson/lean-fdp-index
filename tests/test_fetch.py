@@ -1,6 +1,6 @@
 import requests
 
-from frugal_fdp_index import fetch
+from lean_fdp_index import fetch
 
 
 class FakeResponse:
@@ -14,7 +14,7 @@ class FakeResponse:
 
 
 def test_fetch_rdf_prefers_turtle(mocker):
-    mock_get = mocker.patch("frugal_fdp_index.fetch.requests.get", return_value=FakeResponse())
+    mock_get = mocker.patch("lean_fdp_index.fetch.requests.get", return_value=FakeResponse())
 
     text, fmt = fetch.fetch_rdf("https://example.org/data")
 
@@ -28,7 +28,7 @@ def test_fetch_rdf_falls_back_to_json_ld_when_turtle_empty(mocker):
             return FakeResponse(status_code=200, content=b"")
         return FakeResponse(status_code=200, content=b'{"@context": {}}')
 
-    mocker.patch("frugal_fdp_index.fetch.requests.get", side_effect=side_effect)
+    mocker.patch("lean_fdp_index.fetch.requests.get", side_effect=side_effect)
 
     text, fmt = fetch.fetch_rdf("https://example.org/data")
 
@@ -37,7 +37,7 @@ def test_fetch_rdf_falls_back_to_json_ld_when_turtle_empty(mocker):
 
 def test_fetch_rdf_raises_when_every_format_fails(mocker):
     mocker.patch(
-        "frugal_fdp_index.fetch.requests.get",
+        "lean_fdp_index.fetch.requests.get",
         side_effect=requests.exceptions.ConnectionError("refused"),
     )
 
@@ -49,7 +49,7 @@ def test_fetch_rdf_raises_when_every_format_fails(mocker):
 
 
 def test_check_url_liveness_404_is_dead(mocker):
-    mocker.patch("frugal_fdp_index.fetch.requests.get", return_value=FakeResponse(status_code=404))
+    mocker.patch("lean_fdp_index.fetch.requests.get", return_value=FakeResponse(status_code=404))
 
     alive, detail = fetch.check_url_liveness("https://example.org/gone")
 
@@ -58,7 +58,7 @@ def test_check_url_liveness_404_is_dead(mocker):
 
 
 def test_check_url_liveness_500_is_alive(mocker):
-    mocker.patch("frugal_fdp_index.fetch.requests.get", return_value=FakeResponse(status_code=500))
+    mocker.patch("lean_fdp_index.fetch.requests.get", return_value=FakeResponse(status_code=500))
 
     alive, detail = fetch.check_url_liveness("https://example.org/broken")
 
@@ -68,7 +68,7 @@ def test_check_url_liveness_500_is_alive(mocker):
 
 def test_check_url_liveness_connection_error_is_dead(mocker):
     mocker.patch(
-        "frugal_fdp_index.fetch.requests.get",
+        "lean_fdp_index.fetch.requests.get",
         side_effect=requests.exceptions.ConnectionError("refused"),
     )
 
@@ -80,7 +80,7 @@ def test_check_url_liveness_connection_error_is_dead(mocker):
 
 def test_check_url_liveness_timeout_is_dead(mocker):
     mocker.patch(
-        "frugal_fdp_index.fetch.requests.get",
+        "lean_fdp_index.fetch.requests.get",
         side_effect=requests.exceptions.Timeout("too slow"),
     )
 

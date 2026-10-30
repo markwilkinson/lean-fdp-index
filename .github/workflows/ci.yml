@@ -35,6 +35,6 @@ jobs:
 
       - name: Run full test suite (unit + live Virtuoso integration)
         env:
-          FRUGAL_FDP_INDEX_TEST_VIRTUOSO_URL: http://localhost:8890
-          FRUGAL_FDP_INDEX_TEST_VIRTUOSO_PASSWORD: dba
-        run: python -m pytest --cov=frugal_fdp_index --cov-report=term-missing
+          LEAN_FDP_INDEX_TEST_VIRTUOSO_URL: http://localhost:8890
+          LEAN_FDP_INDEX_TEST_VIRTUOSO_PASSWORD: dba
+        run: python -m pytest --cov=lean_fdp_index --cov-report=term-missing

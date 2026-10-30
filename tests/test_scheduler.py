@@ -1,9 +1,9 @@
 import datetime
 from unittest.mock import Mock
 
-from frugal_fdp_index import scheduler
-from frugal_fdp_index.qc import QcReport, Verdict
-from frugal_fdp_index.registry import RegistryEntry
+from lean_fdp_index import scheduler
+from lean_fdp_index.qc import QcReport, Verdict
+from lean_fdp_index.registry import RegistryEntry
 
 NOW = datetime.datetime(2026, 10, 23, 12, 0, 0)
 
@@ -30,10 +30,10 @@ def test_should_not_delete_after_exactly_seven_days():
 
 def test_recheck_entry_resets_failures_on_success(mocker):
     mocker.patch(
-        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        "lean_fdp_index.scheduler.ingest_module.ingest",
         return_value=Mock(verdict=Verdict.ACCEPT, report=QcReport(verdict=Verdict.ACCEPT, reason="ok")),
     )
-    mock_upsert = mocker.patch("frugal_fdp_index.scheduler.registry.upsert_on_success")
+    mock_upsert = mocker.patch("lean_fdp_index.scheduler.registry.upsert_on_success")
     entry = RegistryEntry(uri="u", url="x", consecutive_failures=2)
     store = Mock()
 
@@ -46,10 +46,10 @@ def test_recheck_entry_resets_failures_on_success(mocker):
 
 def test_recheck_entry_deletes_after_third_consecutive_failure(mocker):
     mocker.patch(
-        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        "lean_fdp_index.scheduler.ingest_module.ingest",
         return_value=Mock(verdict=Verdict.REJECT, report=None),
     )
-    mocker.patch("frugal_fdp_index.scheduler.registry.remove_entry")
+    mocker.patch("lean_fdp_index.scheduler.registry.remove_entry")
     entry = RegistryEntry(uri="https://dead.example/", url="x", consecutive_failures=2, last_success=NOW)
     store = Mock()
 
@@ -62,10 +62,10 @@ def test_recheck_entry_deletes_after_third_consecutive_failure(mocker):
 
 def test_recheck_entry_keeps_after_first_failure(mocker):
     mocker.patch(
-        "frugal_fdp_index.scheduler.ingest_module.ingest",
+        "lean_fdp_index.scheduler.ingest_module.ingest",
         return_value=Mock(verdict=Verdict.REJECT, report=None),
     )
-    mocker.patch("frugal_fdp_index.scheduler.registry.upsert_entry")
+    mocker.patch("lean_fdp_index.scheduler.registry.upsert_entry")
     entry = RegistryEntry(uri="u", url="x", consecutive_failures=0, last_success=NOW)
     store = Mock()
 

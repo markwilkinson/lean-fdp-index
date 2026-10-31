@@ -41,4 +41,11 @@ tail -F /var/log/cron.log &
 # defaults to a path under the CWD, which `lean` can't write to (and which we have no
 # use for - nothing here ever calls `gunicornc`) - disabled outright rather than just
 # making the directory writable, since it's a local management surface we don't use.
-exec gosu lean gunicorn --bind "0.0.0.0:${PORT:-5055}" --workers 2 --no-control-socket lean_fdp_index.wsgi:app
+# --timeout 300: gunicorn's own default worker timeout (30s) silently kills a sync
+# worker mid-request and the client just sees a generic 500 - fine for an ordinary web
+# request, nowhere near enough for POST / registering a real FDP, which fetches and
+# QCs every resource traversal/splitting discovers *sequentially*, one HTTP round trip
+# at a time (confirmed live: a 30-second-default server killed a real registration of
+# wp13's 89 resources, something that works fine CLI-side with no timeout at all -
+# this isn't hypothetical, it broke real registrations in production).
+exec gosu lean gunicorn --bind "0.0.0.0:${PORT:-5055}" --workers 2 --timeout 300 --no-control-socket lean_fdp_index.wsgi:app

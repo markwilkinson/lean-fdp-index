@@ -609,6 +609,21 @@ already backing `/sparql`, and results come back as simplified CSV (just each va
 value, no RDF type/datatype decoration) rather than a rendered table - sufficient for a quick
 self-check, not a second query UI.
 
+### 18. gunicorn/nginx timeouts raised to 300s - registration is not an ordinary fast request
+
+Added 2026-10-31, found live against the real production deployment: gunicorn's default sync-
+worker timeout (30s) silently killed any `POST /` whose fetch/QC/traversal took longer than that,
+returning a bare 500 with no useful reason - not a rejection our own code ever produced. Registering
+a real FDP fetches and QCs every resource traversal/splitting discovers *sequentially*, one HTTP
+round trip at a time, so this wasn't an edge case: it broke registering `wp13` (89 resources) through
+the actual HTTP API, the only path a real external FDP or `FDP-Index-Proxy` can register through -
+even though the identical registration worked fine through the CLI, which has no such timeout.
+`deploy/entrypoint.sh` now passes `--timeout 300` to gunicorn; `deploy/nginx.conf` raises
+`proxy_read_timeout` to match, since nginx's own 60s default would otherwise become the next
+bottleneck the moment gunicorn's was raised. A reverse proxy/CDN in front of this deployment
+(Cloudflare, in the case that surfaced this) may have its own shorter timeout outside this
+project's control - not fixed here, flagged as a residual limit worth checking per-deployment.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

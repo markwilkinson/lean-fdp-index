@@ -55,9 +55,16 @@ services:
       - /tmp:size=64m,noexec,nosuid,nodev
     volumes:
       - ./data:/data
+      # Optional preview-query buttons (ARCHITECTURE.md decision #17) - always mounted
+      # (a missing/empty file degrades to "no buttons shown", never an error; see
+      # preview_queries.py), so there's nothing to toggle here - just edit the file.
+      # preview-queries.example.json is the tracked placeholder; put real query text in
+      # preview-queries.json (gitignored) instead.
+      - ./preview-queries.json:/config/preview-queries.json:ro
     env_file: .env
     environment:
       - LEAN_FDP_INDEX_VIRTUOSO_URL=http://virtuoso:8890
+      - LEAN_FDP_INDEX_PREVIEW_QUERIES=/config/preview-queries.json
     networks:
       - backend
     # No `ports:` - only the proxy reaches this, over `backend`.

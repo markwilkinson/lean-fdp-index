@@ -1,5 +1,6 @@
-# Copy this file to .env (gitignored) and fill in real values before `docker compose up`.
+# Copy this file to .env (gitignored) and fill in real values before `docker compose up`
 # Never commit the real .env.
+
 
 # REQUIRED. Virtuoso's dba password. Generate: openssl rand -hex 32
 LEAN_FDP_INDEX_VIRTUOSO_DBA_PASSWORD=
@@ -31,9 +32,8 @@ LEAN_FDP_INDEX_VERSION=0.5.0
 
 # Optional "preview query" buttons on the admin UI (decision #17) - e.g. a VP's own
 # discovery queries, so a publisher can self-check what they find right after
-# registering. Path to a JSON file (inside the container - mount it via an extra
-# `volumes:` entry on the index service if you set this) shaped
-# [{"id": "...", "label": "...", "sparql": "..."}]. Not required - no queries are
-# shown at all if unset, by design (nothing ERDERA/VP-specific is baked into this
-# generic project).
-# LEAN_FDP_INDEX_PREVIEW_QUERIES=/config/preview-queries.json
+# registering. Nothing to set here - docker-compose.yml always mounts
+# ./preview-queries.json into the container; copy preview-queries.example.json to that
+# name and fill in real [{"id": "...", "label": "...", "sparql": "..."}] entries (the
+# real file is gitignored - it may contain a specific VP's own query text). An empty
+# or missing file just means no buttons show up, not an error.

@@ -1,0 +1,7 @@
+[
+  {
+    "id": "example",
+    "label": "Example: count everything",
+    "sparql": "SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }"
+  }
+]

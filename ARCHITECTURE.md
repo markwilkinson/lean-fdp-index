@@ -444,6 +444,23 @@ saw it). Fixed and reconfirmed via a genuine live-fire test (temporarily `* * * 
 automatic, unprompted run, reverted to the real `0 2 * * *`) - this is exactly the class of bug a
 manual dry run cannot catch.
 
+**Why nginx lives inside this stack rather than in a shared host-level reverse proxy (2026-10-31):**
+the user's other projects commonly do this `/sparql`-vs-`/sparql-auth`-style path allowlisting in a
+single shared host proxy (e.g. lighttpd) that fronts every project on the machine, rather than
+nesting a dedicated proxy inside each project's own compose stack - a legitimate, simpler, more
+common pattern for a single-host, multi-project setup, and one this deployment deliberately departs
+from. The concrete reason: `virtuoso` has no published port at all here - unreachable from the host
+under any circumstance. Moving the allowlisting into a host-level proxy instead would require
+publishing Virtuoso's port to the host (at least to `localhost`) so that proxy could reach it, which
+collapses the security boundary down to "the host proxy's config is correct" as the *only* thing
+standing between the internet and `-auth`. With nginx inside the compose network instead, that's a
+second, independent layer - even a host-proxy misconfiguration, or something reaching the host
+directly and bypassing it, still can't reach Virtuoso's privileged endpoints, because nothing
+outside the `backend` Docker network can reach Virtuoso's port at all. Trade-off acknowledged and
+accepted: an extra container, an extra hop, and inconsistency with the user's usual per-host-proxy
+pattern, in exchange for this deployment enforcing its own security boundary regardless of what (if
+anything) ends up in front of whatever host it's eventually run on.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-30)
 
 - **No deployment target (host) chosen yet.** The deployment artifacts now exist and are verified

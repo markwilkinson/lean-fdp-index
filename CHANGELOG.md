@@ -3,6 +3,10 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [0.3.0] - 2026-10-30
+
+Consistency between the API and UI regarding registration and ping, and the authorization required. Ping and re-register via the APIs that result in failure will NOT remove the entity from the registry. Only the automated ping, after three failures, will remove it.  Authenticated DELETE will remove it manually.
+
 ## [0.2.0] - 2026-10-30
 
 ### Added

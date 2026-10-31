@@ -16,7 +16,7 @@ info:
     thing. `/entries/delete` is the only route that requires a Bearer API key - the
     one genuinely irreversible action, unlike register/ping/list, which are all safe
     to repeat.
-  version: "0.2.0"
+  version: "0.4.0"
   license:
     name: See repository LICENSE
 servers:

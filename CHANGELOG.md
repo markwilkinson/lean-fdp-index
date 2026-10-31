@@ -3,7 +3,33 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
-## [0.3.0] - 2026-10-30
+## [0.4.0] - 2026-10-31
+
+### Added
+- `lean-fdp-index bulk-register <file>` - a generic CLI command for importing a plain list of
+  URLs (one per line), each registered exactly as `register <url> <url>` would. Built to migrate
+  the backlog of known-good FDPs from a prior Index's own audit, but useful for any one-off bulk
+  import.
+- Decision #16: when a registered address doesn't itself describe the resource being registered,
+  an explicit `rdfs:isDefinedBy <that-address>` triple elsewhere in the fetched document is now
+  honored as a standards-compliant way to resolve the *real* identity URI (the ERDERA VP Index
+  migration surfaced several real FDPs self-identifying via a w3id.org persistent identifier
+  rather than their physical hostname). Deliberately not a heuristic guess - only an explicit
+  publisher declaration is trusted, and the registered entry is flagged with a QC warning
+  ("not independently verified") rather than silently accepted. This standards-based approach -
+  rather than requiring the resolved identity to itself be independently dereferenceable, which
+  would have broken legitimate non-resolvable identifiers like `urn:` - was the user's own call.
+  Every registered entity's own stored copy now also unconditionally records `rdfs:isDefinedBy`
+  back to wherever it was actually fetched from (harmless even when identical to its own URI),
+  also the user's suggestion.
+
+### Fixed
+- Admin UI: the entries table now uses fixed column widths with ellipsis truncation (Title/URI/
+  Status/Last checked), so Ping/Delete are always visible without needing to scroll horizontally -
+  previously a long status word alone (e.g. `accepted_with_warning`) could push them out of frame,
+  caught by the user while reviewing a live deployment.
+
+## [0.3.0] - 2026-10-31
 
 Consistency between the API and UI regarding registration and ping, and the authorization required. Ping and re-register via the APIs that result in failure will NOT remove the entity from the registry. Only the automated ping, after three failures, will remove it.  Authenticated DELETE will remove it manually.
 

@@ -99,6 +99,13 @@ drop-in replacement wherever existing infrastructure already knows how to ping a
 longer a separate re-check endpoint either, since re-registering an already-known URL does the same
 thing - `/entries/delete` is the only route left that needs a key. Every rejection, from any path,
 is also appended to a rolling CSV failure log for spotting systematic publisher errors over time
-(decision #14). Not yet done: an actual deployment *host* to run this on, a scoped non-`dba`
-Virtuoso service account (the DROP/CLEAR privilege question is still unverified for a restricted
-account), and rate limiting on the now-open registration endpoint - all deliberately deferred.
+(decision #14). A registered resource's identity can now also be resolved via an explicit
+`rdfs:isDefinedBy` declaration (decision #16) when the registered address doesn't itself describe
+it - standards-compliant rather than a heuristic guess, flagged with a QC warning rather than
+silently trusted. Verified end-to-end against a real backlog: migrating the 24 FDPs a prior
+Index's own audit called healthy got 8 accepted outright (pulling in ~110 further resources via
+traversal/splitting), with every rejection independently root-caused rather than taken at face
+value (`lean-fdp-index bulk-register`). Not yet done: an actual deployment *host* to run this on,
+a scoped non-`dba` Virtuoso service account (the DROP/CLEAR privilege question is still unverified
+for a restricted account), and rate limiting on the now-open registration endpoint - all
+deliberately deferred.

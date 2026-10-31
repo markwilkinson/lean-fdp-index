@@ -75,6 +75,12 @@ register here unmodified. `clientUrl` is used as both the registered URI and the
 ordinary case. If you need to register a split (different URI, different fetch URL) pair, that's
 only possible through the CLI (`lean-fdp-index register <uri> <url>`), not this endpoint.
 
+One exception: if `clientUrl` itself isn't described in the fetched RDF, but some other resource
+in it explicitly declares `rdfs:isDefinedBy <clientUrl>` (ARCHITECTURE.md decision #16 - some real
+FDPs self-identify with a persistent identifier rather than whatever address resolves them), *that*
+resource's own URI is registered instead - check `GET /entries` if you need to know the actual
+registered `uri` rather than assuming it always equals the `clientUrl` you posted.
+
 ```http
 204 No Content
 ```

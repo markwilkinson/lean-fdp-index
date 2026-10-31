@@ -1,5 +1,5 @@
 import rdflib
-from rdflib.namespace import DCTERMS, RDF
+from rdflib.namespace import DCTERMS, RDF, RDFS
 
 from .vocab import CORE_DCAT_TYPES, DCAT, VP_CONNECTION, VP_DISCOVERABLE
 
@@ -63,6 +63,24 @@ def inject_dcat_resource_type(graph: rdflib.Graph) -> int:
             graph.add(triple)
             added += 1
     return added
+
+
+def inject_is_defined_by(graph: rdflib.Graph, uri: str, url: str) -> int:
+    """Adds `<uri> rdfs:isDefinedBy <url>` to the registered entity's own stored graph -
+    the one place every registered resource (however its identity was established)
+    records where its actual source document was fetched from.
+
+    Unconditional, even when `uri == url` (decision #16's ordinary case) - a trivial
+    self-reference does no harm, and ensures every registry entry's own stored graph
+    answers "where did this come from" the same way, rather than only the entities that
+    happened to need the rdfs:isDefinedBy fallback to get registered at all. Our-copy-
+    only - never touches the source.
+    """
+    triple = (rdflib.URIRef(uri), RDFS.isDefinedBy, rdflib.URIRef(url))
+    if triple not in graph:
+        graph.add(triple)
+        return 1
+    return 0
 
 
 def inject_vp_discoverable(graph: rdflib.Graph) -> int:

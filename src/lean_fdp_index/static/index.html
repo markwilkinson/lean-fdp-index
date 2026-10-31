@@ -65,12 +65,17 @@
   label { font-size: 0.85rem; color: var(--ink-2); font-weight: 500; }
   /* border-collapse: separate + border-spacing (not collapse) - box-shadow/radius on
      <tr> don't render reliably under collapsed borders in most browsers. */
-  /* 7 columns (Title/Type/URI/Status/Last checked/Failures/Actions) can need more
-     width than the panel has - scroll within this box instead of overflowing the
-     panel's rounded card uncontained. */
+  /* table-layout: fixed + a colgroup (below) so column widths are set once, from
+     the longest value each column can ever actually hold (a status word, a full
+     ISO timestamp, a button pair) - not from whatever happens to be in the row,
+     which is what let one long status string push Actions out of frame. Title/URI
+     get whatever's left and truncate via CSS ellipsis instead of growing. The
+     overflow-x scroll stays only as a fallback for genuinely narrow viewports. */
   .table-scroll { overflow-x: auto; }
-  table { border-collapse: separate; border-spacing: 0 0.3rem; width: 100%; min-width: 48rem; margin-top: -0.3rem; }
-  th, td { padding: 0.7rem 0.85rem; text-align: left; font-size: 0.88rem; }
+  table { border-collapse: separate; border-spacing: 0 0.3rem; width: 100%; min-width: 48rem; margin-top: -0.3rem; table-layout: fixed; }
+  th, td { padding: 0.7rem 0.85rem; text-align: left; font-size: 0.88rem; overflow: hidden; }
+  .cell-ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.col-status, td.col-actions { white-space: nowrap; }
   thead th {
     color: var(--ink-2);
     font-weight: 600;
@@ -183,6 +188,15 @@
 <div class="panel">
 <div class="table-scroll">
 <table id="entries">
+  <colgroup>
+    <col style="width: 11rem">
+    <col style="width: 6.5rem">
+    <col style="width: 12rem">
+    <col style="width: 13rem">
+    <col style="width: 8rem">
+    <col style="width: 4rem">
+    <col style="width: 10rem">
+  </colgroup>
   <thead>
     <tr>
       <th>Title</th>
@@ -256,6 +270,13 @@ function truncate(s, max) {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
+// Registry timestamps are full ISO-8601 with microseconds ("2026-10-30T22:39:04.478792"),
+// too wide for the fixed "Last checked" column - show date + minute, full value on hover.
+function formatTimestamp(iso) {
+  const m = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return m ? `${m[1]} ${m[2]}` : iso;
+}
+
 function statusClass(status) {
   if (status === "accepted") return "ok";
   if (status === "rejected") return "reject";
@@ -292,14 +313,14 @@ function renderTable(entries) {
       : "";
     tr.innerHTML = `
       <td>${e.title
-        ? `<span${e.title.length > TITLE_DISPLAY_LIMIT ? ` title="${escapeHtml(e.title)}"` : ""}>${escapeHtml(truncate(e.title, TITLE_DISPLAY_LIMIT))}</span>`
+        ? `<span class="cell-ellipsis"${e.title.length > TITLE_DISPLAY_LIMIT ? ` title="${escapeHtml(e.title)}"` : ""}>${escapeHtml(truncate(e.title, TITLE_DISPLAY_LIMIT))}</span>`
         : '<span class="muted">(no title)</span>'}</td>
-      <td>${e.type ? escapeHtml(e.type) : '<span class="muted">?</span>'}</td>
-      <td><a href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
-      <td><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
-      <td>${e.last_checked ? escapeHtml(e.last_checked) : '<span class="muted">never</span>'}</td>
+      <td class="cell-ellipsis">${e.type ? escapeHtml(e.type) : '<span class="muted">?</span>'}</td>
+      <td><a class="cell-ellipsis" title="${escapeHtml(e.uri)}" href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
+      <td class="col-status"><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
+      <td>${e.last_checked ? `<span title="${escapeHtml(e.last_checked)}">${escapeHtml(formatTimestamp(e.last_checked))}</span>` : '<span class="muted">never</span>'}</td>
       <td>${e.consecutive_failures}</td>
-      <td>
+      <td class="col-actions">
         <button data-action="ping">Ping</button>
         <button data-action="delete">Delete</button>
       </td>`;

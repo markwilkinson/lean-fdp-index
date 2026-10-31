@@ -35,6 +35,19 @@ DATASET_DOCUMENT = """
     dct:title "Test Dataset" .
 """
 
+# The fetched address (http://1.2.3.4:7070/) describes a different resource entirely -
+# a real pattern (w3id.org persistent identifiers) covered by decision #16.
+ISDEFINEDBY_TURTLE = """
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix fdp: <https://w3id.org/fdp/fdp-o#> .
+
+<https://w3id.org/real-pid> a dcat:Resource, dcat:DataService, fdp:FAIRDataPoint ;
+    dct:title "Real FDP" ;
+    rdfs:isDefinedBy <http://1.2.3.4:7070/> .
+"""
+
 
 def _mock_store():
     store = Mock()
@@ -53,6 +66,21 @@ def test_accept_path_loads_into_store(mocker):
     assert result.resource_type == "Catalog"
     called_uris = [call.args[0] for call in store.put_graph.call_args_list]
     assert called_uris == ["https://example.org/catalog/1", "https://example.org/service/1"]
+
+
+def test_isdefinedby_fallback_resolves_identity_and_warns(mocker):
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(ISDEFINEDBY_TURTLE, "turtle"))
+    store = _mock_store()
+    checker = lambda u: (True, "HTTP 200")
+
+    result = ingest.ingest("http://1.2.3.4:7070/", "http://1.2.3.4:7070/", store, checker)
+
+    assert result.verdict == qc.Verdict.ACCEPT_WITH_WARNING
+    assert any("isDefinedBy" in w for w in result.report.warnings)
+    called_uris = [call.args[0] for call in store.put_graph.call_args_list]
+    assert called_uris[0] == "https://w3id.org/real-pid"
+    stored_turtle = store.put_graph.call_args_list[0].args[1]
+    assert "isDefinedBy" in stored_turtle
 
 
 def test_bundled_entity_resource_type_is_captured(mocker):

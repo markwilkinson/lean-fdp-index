@@ -100,6 +100,7 @@ def _split_bundled_entities(
         entity_uri = str(entity)
         entity_title = _title_of(entity_graph, entity_uri)
         entity_type = _type_of(entity_graph, entity_uri)
+        normalize.inject_is_defined_by(entity_graph, entity_uri, url)
         store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
         report = qc.QcReport(
             verdict=qc.Verdict.ACCEPT,
@@ -160,6 +161,18 @@ def ingest(
         failure_log.log_failure(url, fmt_or_error, now)
         return IngestResult(verdict=qc.Verdict.REJECT, error=fmt_or_error)
 
+    # Some real FDPs self-identify with a URI other than whatever address actually
+    # resolves (decision #16) - only honored when the *other* resource explicitly
+    # declares the relationship via rdfs:isDefinedBy back to `url`; otherwise `uri`
+    # is left unchanged and run_qc's own check below rejects it as today. Standards
+    # don't require the resolved identity to itself be dereferenceable (a urn: is
+    # legitimate here) - so this is never independently re-verified, only flagged
+    # as a warning below, not blocked.
+    canonical_uri = qc.resolve_canonical_uri(graph, uri, url)
+    resolved_via_isdefinedby = canonical_uri is not None and canonical_uri != uri
+    if canonical_uri is not None:
+        uri = canonical_uri
+
     title = _title_of(graph, uri)
     resource_type = _type_of(graph, uri)
 
@@ -168,9 +181,19 @@ def ingest(
         failure_log.log_failure(url, report.reason, now)
         return IngestResult(verdict=report.verdict, report=report, title=title, resource_type=resource_type)
 
+    if resolved_via_isdefinedby:
+        report.warnings.append(
+            f"identity {uri!r} was declared via rdfs:isDefinedBy from the document fetched "
+            f"at {url!r} - not independently verified (the identity need not itself resolve)"
+        )
+        if report.verdict == qc.Verdict.ACCEPT:
+            report.verdict = qc.Verdict.ACCEPT_WITH_WARNING
+            report.reason = f"{len(report.warnings)} warning(s) - see warnings list"
+
     added = normalize.inject_has_part(graph)
     added += normalize.inject_dcat_resource_type(graph)
     added += normalize.inject_vp_discoverable(graph)
+    added += normalize.inject_is_defined_by(graph, uri, url)
 
     # Containment links that cross documents (traversal) get the same dct:hasPart
     # normalization as same-document links (decision #3) - added to `graph` (uri's own

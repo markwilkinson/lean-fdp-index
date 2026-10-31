@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Callable
 
 import rdflib
-from rdflib.namespace import DCTERMS, RDF
+from rdflib.namespace import DCTERMS, RDF, RDFS
 
 from . import beacon
 from .fetch import check_url_liveness
@@ -56,6 +56,37 @@ def is_empty(graph: rdflib.Graph) -> bool:
 def resource_is_described(graph: rdflib.Graph, resource_uri: str) -> bool:
     subj = rdflib.URIRef(resource_uri)
     return any(graph.triples((subj, None, None)))
+
+
+def resolve_canonical_uri(graph: rdflib.Graph, resource_uri: str, fetch_url: str) -> str | None:
+    """Finds the resource to register when `resource_uri` (the address we registered/
+    fetched) isn't itself described in the fetched graph - some real FDPs self-identify
+    with a different URI than whatever address actually resolves (a w3id.org persistent
+    identifier is the common case, but it's not limited to that).
+
+    Per RDFS/Linked Data convention - and matching real usage already seen in this
+    ecosystem (FDP-Index-Proxy's own proxied output uses exactly this pattern for a
+    DataService whose record lives elsewhere) - this is only honored when the *other*
+    resource explicitly declares the relationship itself, via `rdfs:isDefinedBy
+    <fetch_url>` (accepting a plain URIRef object or the xsd:anyURI-typed literal form
+    seen in the wild - both stringify to the same value via `str()`). Silently guessing
+    based on resource type or count would paper over exactly the kind of publisher error
+    this Index's failure log exists to surface instead.
+
+    Returns the canonical URI (as a string) if exactly one subject makes that claim,
+    None if zero do (nothing to resolve - caller rejects) or more than one do
+    (ambiguous - caller rejects rather than guess).
+    """
+    if resource_is_described(graph, resource_uri):
+        return resource_uri
+
+    candidates = {
+        s for s, o in graph.subject_objects(RDFS.isDefinedBy)
+        if str(o) == fetch_url
+    }
+    if len(candidates) == 1:
+        return str(candidates.pop())
+    return None
 
 
 def find_dataservices(graph: rdflib.Graph) -> list[rdflib.URIRef]:

@@ -79,6 +79,40 @@ def test_recheck_all_reports_kept_and_deleted(mocker, capsys):
     assert "1 kept, 1 deleted" in out
 
 
+def test_bulk_register_reports_summary_and_skips_comments(mocker, capsys, tmp_path):
+    urls_file = tmp_path / "urls.txt"
+    urls_file.write_text(
+        "# a comment\n"
+        "\n"
+        "https://example.org/ok\n"
+        "https://example.org/warn\n"
+        "https://example.org/dead\n"
+    )
+    reports_by_url = {
+        "https://example.org/ok": Mock(
+            error=None, report=QcReport(verdict=Verdict.ACCEPT, reason="ok"), discovered=[]
+        ),
+        "https://example.org/warn": Mock(
+            error=None,
+            report=QcReport(verdict=Verdict.ACCEPT_WITH_WARNING, reason="ok", warnings=["w"]),
+            discovered=[],
+        ),
+        "https://example.org/dead": Mock(error="connection refused", report=None, discovered=[]),
+    }
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+    mocker.patch(
+        "lean_fdp_index.cli.ingest_module.ingest",
+        side_effect=lambda uri, url, store: reports_by_url[url],
+    )
+
+    code = cli.main(["bulk-register", str(urls_file)])
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "REJECT  https://example.org/dead: connection refused" in out
+    assert "3 attempted, 1 accepted, 1 accepted with warning, 1 rejected" in out
+
+
 def test_missing_required_env_var_raises(monkeypatch):
     monkeypatch.delenv("LEAN_FDP_INDEX_VIRTUOSO_PASSWORD", raising=False)
 

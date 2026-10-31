@@ -24,6 +24,47 @@ def test_unregistered_uri_is_rejected(load_backup_graph):
     assert "not described" in report.reason
 
 
+def test_resolve_canonical_uri_returns_input_when_already_described():
+    graph = rdflib.Graph()
+    graph.add((rdflib.URIRef("https://real.example/fdp"), rdflib.RDF.type, rdflib.URIRef("x:Thing")))
+    assert qc.resolve_canonical_uri(graph, "https://real.example/fdp", "https://real.example/fdp") == "https://real.example/fdp"
+
+
+def test_resolve_canonical_uri_follows_isdefinedby_uriref():
+    graph = rdflib.Graph()
+    graph.add((
+        rdflib.URIRef("https://w3id.org/real-pid"),
+        rdflib.RDFS.isDefinedBy,
+        rdflib.URIRef("http://1.2.3.4:7070/"),
+    ))
+    assert qc.resolve_canonical_uri(graph, "http://1.2.3.4:7070", "http://1.2.3.4:7070/") == "https://w3id.org/real-pid"
+
+
+def test_resolve_canonical_uri_follows_isdefinedby_anyuri_literal():
+    """Real-world form seen in the wild (FDP-Index-Proxy's own proxied output) -
+    isDefinedBy as an xsd:anyURI-typed literal, not a URIRef."""
+    graph = rdflib.Graph()
+    graph.add((
+        rdflib.URIRef("https://w3id.org/real-pid"),
+        rdflib.RDFS.isDefinedBy,
+        rdflib.Literal("http://1.2.3.4:7070/", datatype=rdflib.XSD.anyURI),
+    ))
+    assert qc.resolve_canonical_uri(graph, "http://1.2.3.4:7070", "http://1.2.3.4:7070/") == "https://w3id.org/real-pid"
+
+
+def test_resolve_canonical_uri_rejects_with_no_isdefinedby_claim():
+    graph = rdflib.Graph()
+    graph.add((rdflib.URIRef("https://w3id.org/real-pid"), rdflib.RDF.type, rdflib.URIRef("x:Thing")))
+    assert qc.resolve_canonical_uri(graph, "http://1.2.3.4:7070", "http://1.2.3.4:7070/") is None
+
+
+def test_resolve_canonical_uri_rejects_ambiguous_multiple_claims():
+    graph = rdflib.Graph()
+    graph.add((rdflib.URIRef("https://w3id.org/pid-a"), rdflib.RDFS.isDefinedBy, rdflib.URIRef("http://1.2.3.4:7070/")))
+    graph.add((rdflib.URIRef("https://w3id.org/pid-b"), rdflib.RDFS.isDefinedBy, rdflib.URIRef("http://1.2.3.4:7070/")))
+    assert qc.resolve_canonical_uri(graph, "http://1.2.3.4:7070", "http://1.2.3.4:7070/") is None
+
+
 def test_healthy_catalog_with_live_dataservice_is_accepted(load_backup_graph, fake_url_checker, fake_beacon_checker):
     graph = load_backup_graph("d822792e-fcb9-47d6-8c65-8481cf471c22")
     checker = fake_url_checker({"https://fdp.eatris.eu": (True, "HTTP 200")})

@@ -564,6 +564,35 @@ OpenAPI docs). `"reject"` → `"rejected"` was not explicitly requested but exte
 the same grammatical reason, applied consistently rather than leaving one verdict out of three
 past-tense and the other two not.
 
+### 16. `rdfs:isDefinedBy` fallback when the registered URI isn't itself described
+
+Added 2026-10-31, while migrating a backlog of known-FAIR-but-currently-registered-under-the-
+wrong-address FDPs from a prior Index's audit. Some real FDPs self-identify with a URI other than
+whatever address actually resolves them (a w3id.org persistent identifier pointing at a document
+that describes itself using that PID, not the physical hostname you fetched it from, is the most
+common case - but not the only one seen: a hostname+port whose own RDF names a completely
+different domain, or the same hostname minus a port number).
+
+Decision #1's traversal/splitting already resolves a *discovered child's* identity from the
+graph's own triples rather than assuming the URL it was found at is also its identity - this
+extends the same principle to the top-level registered resource itself, but only when the mismatch
+is *explicitly declared*, not guessed: `qc.resolve_canonical_uri()` only honors it when some other
+subject `S` in the fetched graph carries `S rdfs:isDefinedBy <fetch-url>` (accepting a plain
+URIRef object or the `xsd:anyURI`-typed literal form - both seen in the wild; the latter is real
+usage already present in FDP-Index-Proxy's own proxied output). Zero matches rejects as before
+(decision #13's exact-match contract is unchanged for the common case); more than one match also
+rejects rather than guess which one is meant. Deliberately *not* a heuristic like "exactly one
+`fdp:FAIRDataPoint`-typed subject in the document" - that would silently paper over exactly the
+kind of publisher error this Index's failure log (decision #14) exists to surface instead of hide.
+Verified against the real 2026-10-23 ERDERA VP Index audit backlog: none of the 4 real, live FDPs
+found registered under a mismatched address during that migration actually declare
+`rdfs:isDefinedBy` - so this rule doesn't retroactively rescue them, it only produces a more
+precise rejection reason for them and gets future, better-behaved publishers in correctly.
+
+When this resolves to a different URI than what was registered/fetched with, *that* resolved URI
+becomes the canonical `uri` for everything downstream (title/type extraction, the stored named
+graph, the registry entry) - the caller's original address is only used for the HTTP fetch itself.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

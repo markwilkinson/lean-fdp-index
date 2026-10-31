@@ -128,6 +128,33 @@ def test_inject_vp_discoverable_ignores_deprecated_invisible_marker():
     assert (CATALOG, normalize.VP_CONNECTION, VP_INVISIBLE) in g  # stale triple untouched, just ignored
 
 
+def test_inject_is_defined_by_adds_triple():
+    g = _catalog_graph()
+
+    added = normalize.inject_is_defined_by(g, str(CATALOG), "https://example.org/fetched-from")
+
+    assert added == 1
+    assert (CATALOG, rdflib.RDFS.isDefinedBy, rdflib.URIRef("https://example.org/fetched-from")) in g
+
+
+def test_inject_is_defined_by_harmless_when_uri_equals_url():
+    g = _catalog_graph()
+
+    added = normalize.inject_is_defined_by(g, str(CATALOG), str(CATALOG))
+
+    assert added == 1
+    assert (CATALOG, rdflib.RDFS.isDefinedBy, CATALOG) in g
+
+
+def test_inject_is_defined_by_is_idempotent():
+    g = _catalog_graph()
+    normalize.inject_is_defined_by(g, str(CATALOG), "https://example.org/fetched-from")
+
+    second_pass = normalize.inject_is_defined_by(g, str(CATALOG), "https://example.org/fetched-from")
+
+    assert second_pass == 0
+
+
 def test_inject_vp_discoverable_is_idempotent():
     g = _catalog_graph()
 

@@ -65,7 +65,11 @@
   label { font-size: 0.85rem; color: var(--ink-2); font-weight: 500; }
   /* border-collapse: separate + border-spacing (not collapse) - box-shadow/radius on
      <tr> don't render reliably under collapsed borders in most browsers. */
-  table { border-collapse: separate; border-spacing: 0 0.3rem; width: 100%; margin-top: -0.3rem; }
+  /* 7 columns (Title/Type/URI/Status/Last checked/Failures/Actions) can need more
+     width than the panel has - scroll within this box instead of overflowing the
+     panel's rounded card uncontained. */
+  .table-scroll { overflow-x: auto; }
+  table { border-collapse: separate; border-spacing: 0 0.3rem; width: 100%; min-width: 48rem; margin-top: -0.3rem; }
   th, td { padding: 0.7rem 0.85rem; text-align: left; font-size: 0.88rem; }
   thead th {
     color: var(--ink-2);
@@ -175,6 +179,7 @@
 </div>
 
 <div class="panel">
+<div class="table-scroll">
 <table id="entries">
   <thead>
     <tr>
@@ -189,6 +194,7 @@
   </thead>
   <tbody></tbody>
 </table>
+</div>
 
 <div id="pager">
   <button id="prev-page">&laquo; Prev</button>

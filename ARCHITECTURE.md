@@ -593,6 +593,22 @@ When this resolves to a different URI than what was registered/fetched with, *th
 becomes the canonical `uri` for everything downstream (title/type extraction, the stored named
 graph, the registry entry) - the caller's original address is only used for the HTTP fetch itself.
 
+### 17. Listing can sort by type too; optional operator-configured "preview query" buttons
+
+Added 2026-10-31. `GET /entries` gained `sort=type` (title stays the default and is always the
+secondary key, so a type sort still groups consistently) and `order=asc|desc` - same SPARQL-side
+sort/page design as the existing title sort (decision #7), same Virtuoso bound-variable ORDER BY
+requirement.
+
+Separately, the admin UI can optionally show "preview" buttons - e.g. a VP's own discovery
+queries, so a publisher can self-check what they actually find right after registering, without
+separate tooling. Deliberately config-driven (`LEAN_FDP_INDEX_PREVIEW_QUERIES`, a JSON file of
+`{id, label, sparql}`) rather than anything baked into this generic project - no env var or empty
+config means no buttons at all, not an error. Each query runs read-only against the same store
+already backing `/sparql`, and results come back as simplified CSV (just each variable's plain
+value, no RDF type/datatype decoration) rather than a rendered table - sufficient for a quick
+self-check, not a second query UI.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

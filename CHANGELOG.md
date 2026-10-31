@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [0.5.0] - 2026-10-31
+
+### Added
+- `GET /entries` can now sort by resource type (`sort=type`, plus `order=asc|desc` for either
+  sort key) - title stays the default and is always the secondary key, so a type sort still
+  groups consistently. The admin UI's Title and Type column headers are now clickable, with a
+  sort-direction indicator.
+- Optional, operator-configured "preview query" buttons on the admin UI (decision #17) - e.g. a
+  VP's own discovery queries, so a publisher can self-check what they actually find right after
+  registering, without separate tooling. Config-driven (`LEAN_FDP_INDEX_PREVIEW_QUERIES`, a JSON
+  file of `{id, label, sparql}`), not baked into this generic project - no buttons at all when
+  unset. Results render as simplified CSV, not a second query UI.
+
+### Fixed
+- Admin UI: the Type column's cell styling was applied to the `<td>` itself rather than an inner
+  element, breaking its table-cell layout and leaving a visible blank gap under the value - caught
+  by the user from a live screenshot.
+
 ## [0.4.0] - 2026-10-31
 
 ### Added

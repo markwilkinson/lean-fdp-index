@@ -110,11 +110,26 @@ def count_entries(store) -> int:
     return int(bindings[0]["count"]["value"]) if bindings else 0
 
 
-def list_entries(store, limit: int | None = None, offset: int = 0) -> list[RegistryEntry]:
-    """Registered entries, sorted by title (case-insensitive, falling back to the URI for
-    entries with no cached title) and optionally paged. The sort/page happens in SPARQL,
+_SORT_KEYS = {
+    # Each maps to a COALESCE expression bound to ?sortkey - never inlined directly into
+    # ORDER BY (see the Virtuoso gotcha below). Secondary key is always title, so entries
+    # that tie on type still land in a stable, predictable order.
+    "title": "LCASE(STR(COALESCE(?title, ?uri)))",
+    "type": "LCASE(STR(COALESCE(?type, '')))",
+}
+
+
+def list_entries(
+    store, limit: int | None = None, offset: int = 0, sort: str = "title", order: str = "asc"
+) -> list[RegistryEntry]:
+    """Registered entries, sorted and optionally paged. The sort/page happens in SPARQL,
     against the registry graph alone, so it stays cheap even at several hundred entries -
     Python never has to pull every entry in just to sort or slice them.
+
+    `sort` is "title" (default - case-insensitive, falling back to the URI for entries
+    with no cached title) or "type" (case-insensitive, falling back to empty so untyped
+    entries sort first) - title is always the secondary key, so a "type" sort still
+    groups consistently within each type. `order` is "asc" or "desc".
 
     Virtuoso gotcha: ORDER BY an inline expression (e.g. `ORDER BY LCASE(STR(...))`)
     silently sorts wrong - the expression must be bound to a projected variable first and
@@ -122,16 +137,23 @@ def list_entries(store, limit: int | None = None, offset: int = 0) -> list[Regis
 
     Still one SELECT for the (sorted/paged) subject list, then one get_entry per subject -
     but now bounded by `limit` (the page size), not the total entry count."""
+    if sort not in _SORT_KEYS:
+        raise ValueError(f"unknown sort key: {sort!r}")
+    if order not in ("asc", "desc"):
+        raise ValueError(f"unknown sort order: {order!r}")
+
     limit_clause = f"LIMIT {int(limit)}" if limit is not None else ""
+    order_expr = "DESC(?sortkey)" if order == "desc" else "?sortkey"
     result = store.sparql_select(f"""
     PREFIX lean: <{LEAN}>
-    SELECT ?uri (LCASE(STR(COALESCE(?title, ?uri))) AS ?sortkey) WHERE {{
+    SELECT ?uri ({_SORT_KEYS[sort]} AS ?sortkey) (LCASE(STR(COALESCE(?title, ?uri))) AS ?titlekey) WHERE {{
         GRAPH <{REGISTRY_GRAPH}> {{
             ?uri lean:registeredUrl ?url .
             OPTIONAL {{ ?uri lean:title ?title }}
+            OPTIONAL {{ ?uri lean:resourceType ?type }}
         }}
     }}
-    ORDER BY ?sortkey
+    ORDER BY {order_expr} ?titlekey
     {limit_clause}
     OFFSET {int(offset)}
     """)

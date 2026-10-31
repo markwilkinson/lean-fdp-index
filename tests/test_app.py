@@ -144,7 +144,7 @@ def test_list_entries_returns_page_envelope_with_total(client, mocker):
     assert body["entries"][0]["type"] == "Catalog"
     assert body["entries"][1]["title"] is None
     assert body["entries"][1]["type"] is None
-    mock_list.assert_called_once_with(mocker.ANY, limit=2, offset=10)
+    mock_list.assert_called_once_with(mocker.ANY, limit=2, offset=10, sort="title", order="asc")
 
 
 def test_list_entries_defaults_to_first_page(client, mocker):
@@ -161,6 +161,70 @@ def test_list_entries_rejects_bad_pagination_params(client):
     assert client.get("/entries?limit=notanumber").status_code == 400
     assert client.get("/entries?limit=0").status_code == 400
     assert client.get("/entries?offset=-1").status_code == 400
+
+
+def test_list_entries_passes_sort_and_order_through(client, mocker):
+    mock_list = mocker.patch("lean_fdp_index.app.registry.list_entries", return_value=[])
+    mocker.patch("lean_fdp_index.app.registry.count_entries", return_value=0)
+
+    r = client.get("/entries?sort=type&order=desc")
+
+    assert r.status_code == 200
+    mock_list.assert_called_once_with(mocker.ANY, limit=50, offset=0, sort="type", order="desc")
+
+
+def test_preview_queries_empty_by_default(client):
+    r = client.get("/preview-queries")
+    assert r.status_code == 200
+    assert r.get_json() == []
+
+
+def test_preview_queries_lists_configured_queries(monkeypatch, tmp_path):
+    import json
+    f = tmp_path / "queries.json"
+    f.write_text(json.dumps([{"id": "l1", "label": "L1", "sparql": "SELECT * WHERE { ?s ?p ?o }"}]))
+    monkeypatch.setenv("LEAN_FDP_INDEX_PREVIEW_QUERIES", str(f))
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/preview-queries")
+
+    assert r.get_json() == [{"id": "l1", "label": "L1"}]
+
+
+def test_run_preview_query_returns_csv(monkeypatch, tmp_path):
+    import json
+    f = tmp_path / "queries.json"
+    f.write_text(json.dumps([{"id": "l1", "label": "L1", "sparql": "SELECT ?s WHERE { ?s ?p ?o }"}]))
+    monkeypatch.setenv("LEAN_FDP_INDEX_PREVIEW_QUERIES", str(f))
+    store = Mock()
+    store.sparql_select.return_value = {
+        "head": {"vars": ["s"]},
+        "results": {"bindings": [{"s": {"value": "https://x/1"}}]},
+    }
+    app = create_app(store, api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/preview-queries/l1/run")
+
+    assert r.status_code == 200
+    assert r.content_type.startswith("text/csv")
+    assert r.get_data(as_text=True).splitlines() == ["s", "https://x/1"]
+    store.sparql_select.assert_called_once_with("SELECT ?s WHERE { ?s ?p ?o }")
+
+
+def test_run_preview_query_unknown_id_is_404(client):
+    r = client.get("/preview-queries/nope/run")
+    assert r.status_code == 404
+
+
+def test_list_entries_rejects_unknown_sort(client, mocker):
+    mocker.patch("lean_fdp_index.app.registry.list_entries", side_effect=ValueError("unknown sort key: 'bogus'"))
+
+    r = client.get("/entries?sort=bogus")
+
+    assert r.status_code == 400
+    assert "bogus" in r.get_json()["error"]
 
 
 def test_recheck_route_no_longer_exists(client):

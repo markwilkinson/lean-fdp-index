@@ -1,6 +1,7 @@
 import datetime
 from unittest.mock import Mock
 
+import pytest
 import rdflib
 
 from lean_fdp_index import registry
@@ -163,6 +164,39 @@ def test_list_entries_applies_limit_and_offset_to_the_sparql_query(mocker):
     query = store.sparql_select.call_args.args[0]
     assert "LIMIT 25" in query
     assert "OFFSET 50" in query
+
+
+def test_list_entries_sort_by_type_uses_type_sortkey(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store, sort="type")
+
+    query = store.sparql_select.call_args.args[0]
+    assert "?type" in query
+    assert "ORDER BY ?sortkey ?titlekey" in query
+
+
+def test_list_entries_desc_order_wraps_sortkey_in_desc(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store, order="desc")
+
+    query = store.sparql_select.call_args.args[0]
+    assert "ORDER BY DESC(?sortkey) ?titlekey" in query
+
+
+def test_list_entries_rejects_unknown_sort_key():
+    with pytest.raises(ValueError):
+        registry.list_entries(Mock(), sort="bogus")
+
+
+def test_list_entries_rejects_unknown_order():
+    with pytest.raises(ValueError):
+        registry.list_entries(Mock(), order="bogus")
 
 
 def test_count_entries_reads_count_binding():

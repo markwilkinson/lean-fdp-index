@@ -58,7 +58,9 @@ curl "https://your-index.example/entries?limit=50&offset=0"
 ```
 
 `total` is the overall count, not just this page - use it with `limit`/`offset` to page through
-everything. Sorted by title (case-insensitive), falling back to the URI for entries with no title.
+everything. Sorted by title (case-insensitive, falling back to the URI for entries with no title)
+by default; pass `sort=type` to sort by resource type instead (title is always the secondary key),
+and `order=desc` to reverse either one.
 
 ## Register a resource
 

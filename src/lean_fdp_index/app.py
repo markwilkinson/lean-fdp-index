@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request
 
 from . import ingest as ingest_module
-from . import registry
+from . import preview_queries, registry
 from .qc import Verdict
 
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -28,6 +28,7 @@ def _entry_to_dict(entry: registry.RegistryEntry) -> dict:
 def create_app(store, api_key: str | None = None) -> Flask:
     app = Flask(__name__)
     api_key = api_key or os.environ.get("LEAN_FDP_INDEX_API_KEY")
+    queries = {q["id"]: q for q in preview_queries.load_preview_queries()}
 
     def _authorized() -> bool:
         return bool(api_key) and request.headers.get("Authorization") == f"Bearer {api_key}"
@@ -71,6 +72,23 @@ def create_app(store, api_key: str | None = None) -> Flask:
     def openapi_spec():
         return (_STATIC_DIR / "openapi.yaml").read_text(), 200, {"Content-Type": "application/yaml"}
 
+    @app.get("/preview-queries")
+    def list_preview_queries_route():
+        """Operator-configured SPARQL queries (see preview_queries.py) the admin UI
+        offers as "preview" buttons - e.g. so a publisher can self-check what a VP's
+        own discovery queries actually see right after registering. Empty list, not
+        an error, when nothing is configured."""
+        return jsonify([{"id": q["id"], "label": q["label"]} for q in queries.values()])
+
+    @app.get("/preview-queries/<query_id>/run")
+    def run_preview_query_route(query_id):
+        query = queries.get(query_id)
+        if query is None:
+            return jsonify({"error": f"no such preview query: {query_id!r}"}), 404
+        results = store.sparql_select(query["sparql"])
+        csv_text = preview_queries.sparql_results_to_csv(results)
+        return csv_text, 200, {"Content-Type": "text/csv"}
+
     @app.get("/entries")
     def list_entries_route():
         try:
@@ -81,7 +99,12 @@ def create_app(store, api_key: str | None = None) -> Flask:
         if limit < 1 or offset < 0:
             return jsonify({"error": "'limit' must be >= 1 and 'offset' must be >= 0"}), 400
 
-        entries = registry.list_entries(store, limit=limit, offset=offset)
+        sort = request.args.get("sort", "title")
+        order = request.args.get("order", "asc")
+        try:
+            entries = registry.list_entries(store, limit=limit, offset=offset, sort=sort, order=order)
+        except ValueError as ex:
+            return jsonify({"error": str(ex)}), 400
         return jsonify({
             "entries": [_entry_to_dict(e) for e in entries],
             "total": registry.count_entries(store),

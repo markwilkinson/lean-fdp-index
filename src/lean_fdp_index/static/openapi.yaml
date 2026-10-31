@@ -16,7 +16,7 @@ info:
     thing. `/entries/delete` is the only route that requires a Bearer API key - the
     one genuinely irreversible action, unlike register/ping/list, which are all safe
     to repeat.
-  version: "0.4.0"
+  version: "0.5.0"
   license:
     name: See repository LICENSE
 servers:
@@ -109,6 +109,19 @@ paths:
             type: integer
             minimum: 0
             default: 0
+        - name: sort
+          in: query
+          description: Field to sort by. Title is always the secondary key.
+          schema:
+            type: string
+            enum: [title, type]
+            default: title
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
       responses:
         "200":
           description: A page of registered entries.

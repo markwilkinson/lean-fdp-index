@@ -21,10 +21,19 @@ LEAN_FDP_INDEX_PUBLIC_PORT=80
 
 # Image tag / OCI label for the Index app build - cosmetic (visible in
 # `docker inspect`), not required.
-LEAN_FDP_INDEX_VERSION=0.4.0
+LEAN_FDP_INDEX_VERSION=0.5.0
 
 # Where the rolling CSV failure log (url,date,reason - every registration/re-check
 # rejection, decision #14) is written inside the container. Baked into the image as
 # /data/failures.csv, backed by the ./data bind mount below - only override this if
 # you also change that mount. Not required.
 # LEAN_FDP_INDEX_FAILURE_LOG=/data/failures.csv
+
+# Optional "preview query" buttons on the admin UI (decision #17) - e.g. a VP's own
+# discovery queries, so a publisher can self-check what they find right after
+# registering. Path to a JSON file (inside the container - mount it via an extra
+# `volumes:` entry on the index service if you set this) shaped
+# [{"id": "...", "label": "...", "sparql": "..."}]. Not required - no queries are
+# shown at all if unset, by design (nothing ERDERA/VP-specific is baked into this
+# generic project).
+# LEAN_FDP_INDEX_PREVIEW_QUERIES=/config/preview-queries.json

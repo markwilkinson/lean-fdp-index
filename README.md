@@ -4,7 +4,9 @@
 
 A minimal, SPARQL-only FAIR Data Point Index. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full
 design, the reasoning behind every decision, and the current status / what's left before this can
-go on a real server, and [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+go on a real server; [CHANGELOG.md](CHANGELOG.md) for what changed in each release; and
+[API.md](API.md) for how to register/list/re-check/delete entries (also served live, as an OpenAPI
+spec, at `GET /openapi.yaml`).
 
 The 2026-10-23 audit of the current production Index that motivated this project (`backup/`,
 `healthy/`, `dead/`, `report/`) is intentionally **not** in this repo - it names specific partner

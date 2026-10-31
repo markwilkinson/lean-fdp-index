@@ -30,7 +30,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lean_fdp_index = ["static/*.html"]
+lean_fdp_index = ["static/*.html", "static/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

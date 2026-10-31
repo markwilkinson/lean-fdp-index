@@ -37,6 +37,10 @@ def create_app(store, api_key: str | None = None) -> Flask:
     def index():
         return (_STATIC_DIR / "index.html").read_text(), 200, {"Content-Type": "text/html"}
 
+    @app.get("/openapi.yaml")
+    def openapi_spec():
+        return (_STATIC_DIR / "openapi.yaml").read_text(), 200, {"Content-Type": "application/yaml"}
+
     @app.get("/entries")
     def list_entries_route():
         try:

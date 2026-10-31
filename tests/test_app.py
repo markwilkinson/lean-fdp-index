@@ -153,6 +153,14 @@ def test_index_page_serves_html(client):
     assert b"<!DOCTYPE html>" in r.data
 
 
+def test_openapi_spec_is_served(client):
+    r = client.get("/openapi.yaml")
+
+    assert r.status_code == 200
+    assert "yaml" in r.content_type
+    assert b"openapi: 3.0.3" in r.data
+
+
 def test_list_entries_returns_page_envelope_with_total(client, mocker):
     entries = [
         RegistryEntry(

@@ -1,0 +1,360 @@
+openapi: 3.0.3
+info:
+  title: Lean FDP Index API
+  description: >
+    A minimal, SPARQL-only FAIR Data Point Index. This describes the registration/
+    administration API only - the Index's actual data is queried separately, directly
+    against the public, anonymous, read-only SPARQL endpoint (`/sparql` on the
+    deployment's proxy; see the project README), not through this API.
+
+    `GET /entries` is unauthenticated, matching that same open-read philosophy. The
+    three mutating routes (`POST /entries`, `/entries/recheck`, `/entries/delete`)
+    require a Bearer API key.
+  version: "0.2.0"
+  license:
+    name: See repository LICENSE
+servers:
+  - url: /
+    description: Relative to wherever this Index is deployed.
+tags:
+  - name: entries
+    description: Registered FDP resources (FAIR Data Points and their sub-resources).
+
+paths:
+  /entries:
+    get:
+      tags: [entries]
+      summary: List registered entries
+      description: >
+        Sorted by title (case-insensitive, falling back to the URI for entries with
+        no title), paginated server-side. Unauthenticated - this is a read of public
+        operational metadata, same trust level as the public SPARQL endpoint.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size. Must be >= 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 50
+        - name: offset
+          in: query
+          description: Number of entries to skip. Must be >= 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of registered entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, total, limit, offset]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Entry"
+                  total:
+                    type: integer
+                    description: Total number of registered entries (not just this page).
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+              example:
+                entries:
+                  - uri: "https://fdp.example.org/catalog/1"
+                    url: "https://fdp.example.org/catalog/1"
+                    title: "Example Catalog"
+                    type: "Catalog"
+                    status: "accept"
+                    consecutive_failures: 0
+                    last_checked: "2026-10-30T22:39:04.478792"
+                    last_success: "2026-10-30T22:39:04.478792"
+                    warnings: []
+                total: 1
+                limit: 50
+                offset: 0
+        "400":
+          description: limit/offset are not valid integers, or are out of range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+    post:
+      tags: [entries]
+      summary: Register (or re-ingest) one resource
+      description: >
+        Fetches `url`, runs QC and normalization, and stores it under its own named
+        graph keyed by `uri`. Also traverses: it follows a small set of containment
+        predicates for anything the fetched document points at but doesn't itself
+        describe (e.g. a Catalog pointing at a Dataset it doesn't bundle), and splits
+        out any other resource that's already fully described in a document in hand
+        (a bundled multi-resource file) - each such discovered resource gets its own
+        named graph and its own registry entry too, reported in `discovered`/
+        `discovery_failures` below. The common case is `uri == url` (registering a
+        resource by its own URL); registering a split (URI, fetch URL) pair - e.g. a
+        resource whose metadata lives at a different location than its own identifier
+        - is also supported.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uri, url]
+              properties:
+                uri:
+                  type: string
+                  format: uri
+                  description: The resource's own identifying URI.
+                url:
+                  type: string
+                  format: uri
+                  description: The URL to fetch its RDF from.
+            example:
+              uri: "https://fdp.example.org/"
+              url: "https://fdp.example.org/"
+      responses:
+        "201":
+          description: Accepted (with or without warnings) and registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResult"
+              example:
+                verdict: "accept"
+                reason: "ok"
+                warnings: []
+                notices: []
+                discovered: 8
+                discovery_failures:
+                  - uri: "https://fdp.example.org/dataservice/stale-1"
+                    reason: "could not retrieve RDF from https://fdp.example.org/dataservice/stale-1: no content-negotiated format succeeded"
+        "400":
+          description: Missing `uri` or `url` in the request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or wrong Bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >
+            Rejected - the fetch failed, the response was empty/unparseable RDF, or
+            `uri` isn't actually described as a subject in the fetched graph. Nothing
+            is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResult"
+              example:
+                verdict: "reject"
+                error: "could not retrieve RDF from https://dead.example/: connection refused"
+
+  /entries/recheck:
+    post:
+      tags: [entries]
+      summary: Re-check one already-registered entry
+      description: >
+        Re-runs the same ingest pipeline as registration (including traversal) for an
+        existing entry. On failure, increments its consecutive-failure count and
+        deletes the entry outright once the self-curation threshold is crossed (3
+        consecutive failures, or more than 7 days since the last success) - this is
+        also what the daily scheduled recheck does, for every registered entry.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uri]
+              properties:
+                uri:
+                  type: string
+                  format: uri
+            example:
+              uri: "https://fdp.example.org/"
+      responses:
+        "200":
+          description: Re-check ran.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [action]
+                properties:
+                  action:
+                    type: string
+                    enum: [kept, deleted]
+              example:
+                action: "kept"
+        "401":
+          description: Missing or wrong Bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No entry registered under that `uri`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /entries/delete:
+    post:
+      tags: [entries]
+      summary: Delete one registered entry
+      description: >
+        Removes both the entry's own data graph and its registry entry. Does not
+        delete anything it discovered via traversal/splitting - those are independent
+        registry entries and must be deleted separately if desired.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uri]
+              properties:
+                uri:
+                  type: string
+                  format: uri
+            example:
+              uri: "https://fdp.example.org/"
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [deleted]
+        "400":
+          description: Missing `uri` in the request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or wrong Bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        A single shared API key, set via the LEAN_FDP_INDEX_API_KEY environment
+        variable on the server. Send as `Authorization: Bearer <key>`. If the server
+        has no key configured, every mutating route refuses every request
+        (fails closed) regardless of what's sent.
+
+  schemas:
+    Entry:
+      type: object
+      properties:
+        uri:
+          type: string
+          format: uri
+          description: The resource's own identifying URI (also its named-graph IRI).
+        url:
+          type: string
+          format: uri
+          description: The URL this entry is re-fetched from on each recheck.
+        title:
+          type: string
+          nullable: true
+          description: The resource's own dcterms:title, cached at ingest time.
+        type:
+          type: string
+          nullable: true
+          description: >
+            A short label for the resource's type (Catalog, Dataset, Distribution,
+            DataService, FAIRDataPoint...), cached at ingest time. Null if the
+            resource carries none of the recognized types.
+          example: "DataService"
+        status:
+          type: string
+          enum: [accept, accept_with_warning]
+          description: Only successful entries are ever registered; rejects store nothing.
+        consecutive_failures:
+          type: integer
+          description: Resets to 0 on every successful recheck.
+        last_checked:
+          type: string
+          format: date-time
+          nullable: true
+        last_success:
+          type: string
+          format: date-time
+          nullable: true
+        warnings:
+          type: array
+          items:
+            type: string
+          description: QC warnings from the most recent successful check (e.g. a dead DataService).
+
+    RegisterResult:
+      type: object
+      properties:
+        verdict:
+          type: string
+          enum: [accept, accept_with_warning, reject]
+        reason:
+          type: string
+        error:
+          type: string
+          description: Set instead of `reason` when the fetch itself failed (network error, unparseable RDF).
+        warnings:
+          type: array
+          items:
+            type: string
+        notices:
+          type: array
+          items:
+            type: string
+        discovered:
+          type: integer
+          description: Count of additional resources found (via traversal or bundle-splitting) and successfully registered.
+        discovery_failures:
+          type: array
+          description: Additional resources that were found but could not be fetched/registered.
+          items:
+            type: object
+            properties:
+              uri:
+                type: string
+                format: uri
+              reason:
+                type: string
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

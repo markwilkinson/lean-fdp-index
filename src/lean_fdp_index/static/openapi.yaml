@@ -7,9 +7,12 @@ info:
     against the public, anonymous, read-only SPARQL endpoint (`/sparql` on the
     deployment's proxy; see the project README), not through this API.
 
-    `GET /entries` is unauthenticated, matching that same open-read philosophy. The
-    three mutating routes (`POST /entries`, `/entries/recheck`, `/entries/delete`)
-    require a Bearer API key.
+    `POST /` and `GET /entries` are both unauthenticated. `POST /` matches the FAIR
+    Data Point reference implementation's own Index ping endpoint exactly (same
+    request/response shape, same lack of an API key), so anything already built to
+    register with a reference-implementation Index - a real FDP's own self-ping,
+    `FDP-Index-Proxy` - can register here with zero changes. `/entries/recheck` and
+    `/entries/delete` require a Bearer API key.
   version: "0.2.0"
   license:
     name: See repository LICENSE
@@ -21,6 +24,57 @@ tags:
     description: Registered FDP resources (FAIR Data Points and their sub-resources).
 
 paths:
+  /:
+    post:
+      tags: [entries]
+      summary: Register (or re-ingest) one resource - reference-implementation-compatible ping
+      description: >
+        Matches the FAIR Data Point reference implementation's own Index ping endpoint
+        exactly: same path (the bare root), same request field name (`clientUrl`),
+        same response code on success (`204`, no body), same lack of authentication.
+        `clientUrl` is used as both the registered URI and the fetch URL - the ordinary
+        case. Registering a split (different URI, different fetch URL) pair is not
+        expressible through this endpoint; use the CLI (`lean-fdp-index register <uri>
+        <url>`) for that.
+
+        Also traverses: follows a small set of containment predicates for anything the
+        fetched document points at but doesn't itself describe (e.g. a Catalog
+        pointing at a Dataset it doesn't bundle), and splits out any other resource
+        that's already fully described in a document in hand (a bundled multi-resource
+        file). Each such discovered resource gets its own named graph and its own
+        registry entry too - not reported in this response (which has no body on
+        success, matching upstream), but visible afterward via `GET /entries`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientUrl]
+              properties:
+                clientUrl:
+                  type: string
+                  format: uri
+                  pattern: '^https?://'
+                  description: URL of the FAIR Data Point (or other DCAT resource) to register.
+            example:
+              clientUrl: "https://fdp.example.org/"
+      responses:
+        "204":
+          description: Accepted (with or without QC warnings) and registered. No response body.
+        "400":
+          description: >
+            Missing/invalid `clientUrl`, or the registration itself was rejected (the
+            fetch failed, the response was empty/unparseable RDF, or `clientUrl` isn't
+            actually described as a subject in the fetched graph). Nothing is stored
+            in the rejection case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "could not retrieve RDF from https://dead.example/: connection refused"
+
   /entries:
     get:
       tags: [entries]
@@ -84,83 +138,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-
-    post:
-      tags: [entries]
-      summary: Register (or re-ingest) one resource
-      description: >
-        Fetches `url`, runs QC and normalization, and stores it under its own named
-        graph keyed by `uri`. Also traverses: it follows a small set of containment
-        predicates for anything the fetched document points at but doesn't itself
-        describe (e.g. a Catalog pointing at a Dataset it doesn't bundle), and splits
-        out any other resource that's already fully described in a document in hand
-        (a bundled multi-resource file) - each such discovered resource gets its own
-        named graph and its own registry entry too, reported in `discovered`/
-        `discovery_failures` below. The common case is `uri == url` (registering a
-        resource by its own URL); registering a split (URI, fetch URL) pair - e.g. a
-        resource whose metadata lives at a different location than its own identifier
-        - is also supported.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [uri, url]
-              properties:
-                uri:
-                  type: string
-                  format: uri
-                  description: The resource's own identifying URI.
-                url:
-                  type: string
-                  format: uri
-                  description: The URL to fetch its RDF from.
-            example:
-              uri: "https://fdp.example.org/"
-              url: "https://fdp.example.org/"
-      responses:
-        "201":
-          description: Accepted (with or without warnings) and registered.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RegisterResult"
-              example:
-                verdict: "accept"
-                reason: "ok"
-                warnings: []
-                notices: []
-                discovered: 8
-                discovery_failures:
-                  - uri: "https://fdp.example.org/dataservice/stale-1"
-                    reason: "could not retrieve RDF from https://fdp.example.org/dataservice/stale-1: no content-negotiated format succeeded"
-        "400":
-          description: Missing `uri` or `url` in the request body.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: Missing or wrong Bearer token.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "422":
-          description: >
-            Rejected - the fetch failed, the response was empty/unparseable RDF, or
-            `uri` isn't actually described as a subject in the fetched graph. Nothing
-            is stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RegisterResult"
-              example:
-                verdict: "reject"
-                error: "could not retrieve RDF from https://dead.example/: connection refused"
 
   /entries/recheck:
     post:
@@ -270,8 +247,9 @@ components:
       description: >
         A single shared API key, set via the LEAN_FDP_INDEX_API_KEY environment
         variable on the server. Send as `Authorization: Bearer <key>`. If the server
-        has no key configured, every mutating route refuses every request
-        (fails closed) regardless of what's sent.
+        has no key configured, every route that requires it refuses every request
+        (fails closed) regardless of what's sent. Registration (`POST /`) deliberately
+        does not use this - see its own description.
 
   schemas:
     Entry:
@@ -317,40 +295,6 @@ components:
           items:
             type: string
           description: QC warnings from the most recent successful check (e.g. a dead DataService).
-
-    RegisterResult:
-      type: object
-      properties:
-        verdict:
-          type: string
-          enum: [accept, accept_with_warning, reject]
-        reason:
-          type: string
-        error:
-          type: string
-          description: Set instead of `reason` when the fetch itself failed (network error, unparseable RDF).
-        warnings:
-          type: array
-          items:
-            type: string
-        notices:
-          type: array
-          items:
-            type: string
-        discovered:
-          type: integer
-          description: Count of additional resources found (via traversal or bundle-splitting) and successfully registered.
-        discovery_failures:
-          type: array
-          description: Additional resources that were found but could not be fetched/registered.
-          items:
-            type: object
-            properties:
-              uri:
-                type: string
-                format: uri
-              reason:
-                type: string
 
     Error:
       type: object

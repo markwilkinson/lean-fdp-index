@@ -165,7 +165,7 @@
 
 <div class="panel">
   <form id="key-form">
-    <label for="api-key">API key (for register / ping / delete)</label>
+    <label for="api-key">API key (for ping / delete - registration needs none)</label>
     <input id="api-key" type="password" autocomplete="off">
     <button type="submit">Save</button>
   </form>
@@ -250,6 +250,12 @@ function escapeHtml(s) {
   })[c]);
 }
 
+const TITLE_DISPLAY_LIMIT = 60;
+
+function truncate(s, max) {
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
 function statusClass(status) {
   if (status === "accept") return "ok";
   if (status === "reject") return "reject";
@@ -285,7 +291,9 @@ function renderTable(entries) {
       ? ` <span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
       : "";
     tr.innerHTML = `
-      <td>${e.title ? escapeHtml(e.title) : '<span class="muted">(no title)</span>'}</td>
+      <td>${e.title
+        ? `<span${e.title.length > TITLE_DISPLAY_LIMIT ? ` title="${escapeHtml(e.title)}"` : ""}>${escapeHtml(truncate(e.title, TITLE_DISPLAY_LIMIT))}</span>`
+        : '<span class="muted">(no title)</span>'}</td>
       <td>${e.type ? escapeHtml(e.type) : '<span class="muted">?</span>'}</td>
       <td><a href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
       <td><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
@@ -344,29 +352,23 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
   const url = document.getElementById("register-url").value.trim();
   if (!url) return;
   setStatus("Registering " + url + " ...", false);
-  const res = await fetch("/entries", {
+  // POST / with {clientUrl} matches the FAIR Data Point reference implementation's
+  // own Index ping endpoint exactly (no auth, 204 on success, no body) - see
+  // ARCHITECTURE.md decision #13. Any warnings on the new entry, and anything
+  // discovered via traversal/bundling, show up in the table itself once it reloads
+  // below, not in this status line - the reference-implementation-compatible
+  // endpoint has no body to report them in.
+  const res = await fetch("/", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ uri: url, url: url }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientUrl: url }),
   });
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    setStatus("Register failed: " + (body.error || body.reason || res.status), true);
+    const body = await res.json().catch(() => ({}));
+    setStatus("Register failed: " + (body.error || res.status), true);
     return;
   }
-  let message = url + ": " + body.verdict;
-  if (body.discovered) message += " (+" + body.discovered + " discovered)";
-  if (body.discovery_failures && body.discovery_failures.length) {
-    message += " - " + body.discovery_failures.length + " unreachable";
-  }
-  setStatus(message, body.verdict === "reject");
-  const details = [];
-  for (const w of body.warnings || []) details.push({ kind: "warn", text: "warning: " + w });
-  for (const n of body.notices || []) details.push({ kind: "", text: "notice: " + n });
-  for (const f of body.discovery_failures || []) {
-    details.push({ kind: "reject", text: "unreachable: " + f.uri + " - " + f.reason });
-  }
-  setStatusDetail(details);
+  setStatus("Registered " + url, false);
   document.getElementById("register-url").value = "";
   loadEntries(0);
 });

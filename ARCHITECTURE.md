@@ -131,6 +131,13 @@ as a real security tradeoff (open to query-based attacks) but accepted as suffic
 Not part of the public SPARQL surface. Protected with a simple API key / Bearer token, the same
 pattern as the current production Index's own API keys.
 
+**Reversed 2026-10-31 for the registration path specifically - see decision #13.** The "same
+pattern as the current production Index's own API keys" assumption turned out to be wrong: reading
+the actual FAIR Data Point reference implementation's source (`IndexPingController`) showed its
+registration ("ping") endpoint has no API key at all - it's open, relying on rate limiting instead.
+Recheck (`/entries/recheck`) and delete (`/entries/delete`) remain Bearer-protected exactly as
+decided here; only registration changed.
+
 ### 6. QC policy: reject only if seriously broken; otherwise accept with a warning
 
 Severe failures — empty/unparseable harvest, or the registered URI not actually described in the
@@ -269,12 +276,16 @@ choice — it's language-agnostic either way.
 
 Added 2026-10-30. A single `static/index.html` (vanilla JS, no framework/bundler) served by the
 same Flask app at `/`, listing registered entries with a Ping (re-check) and Delete button per
-row, plus a one-field form to register a new URL (the field is used as both the registered URI
-and the fetch URL - the common case for registering an FDP by its own URL; registering a split
-URI/fetch-URL pair still requires the API directly). Mutating actions (register/recheck/delete)
-require the same Bearer API key as the existing `POST /entries`, entered once and cached in
-`localStorage`; `GET /entries` itself is unauthenticated, matching the public SPARQL endpoint it's
-reading from.
+row, plus a one-field form to register a new URL (the field becomes `clientUrl` - decision #13 -
+used as both the registered URI and the fetch URL). Re-check and delete require a Bearer API key,
+entered once and cached in `localStorage`; `GET /entries` and registration itself (decision #13)
+are both unauthenticated.
+
+**Updated 2026-10-31 for decision #13:** registering a split URI/fetch-URL pair (where the
+resource's own identifying URI differs from the URL its RDF is fetched from) is no longer possible
+through the HTTP API at all, only through the CLI (`lean-fdp-index register <uri> <url>`) - the
+reference-implementation-compatible `clientUrl` field has no way to express two different values.
+A known, accepted narrowing of the HTTP API's capability in exchange for drop-in compatibility.
 
 Anticipating several hundred registered entries by the end of the project, sorting and pagination
 happen in the SPARQL query (`registry.list_entries`'s `ORDER BY`/`LIMIT`/`OFFSET` against the
@@ -321,8 +332,9 @@ check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichmen
 (discoverable-entity detection, CBD extraction, containment-predicate traversal targets - decision
 #1's revision), `beacon.py` (live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol +
 Digest auth), `registry.py` (registry-graph RDF), `ingest.py` (orchestration: fetch → QC → normalize
-→ split/traverse → store → register, recursively), `app.py` (`GET /`, `GET /entries`,
-`POST /entries`/`/entries/recheck`/`/entries/delete` - the latter three Bearer/API-key protected),
+→ split/traverse → store → register, recursively), `app.py` (`GET /` the admin UI, `POST /` the
+reference-implementation-compatible registration ping - decision #13, `GET /entries`,
+`POST /entries/recheck`/`/entries/delete` - the latter two Bearer/API-key protected),
 `static/index.html` (the admin UI, decision #11), `cli.py` (`register`/`recheck-all`, installs as
 the `lean-fdp-index` command), `wsgi.py` (dev-server entry point). Pipeline, per document fetched
 (root or any traversal target - recursive, see decision #1's revision for the traversal/splitting
@@ -461,8 +473,50 @@ accepted: an extra container, an extra hop, and inconsistency with the user's us
 pattern, in exchange for this deployment enforcing its own security boundary regardless of what (if
 anything) ends up in front of whatever host it's eventually run on.
 
-## Punch list before this can run anywhere real (last updated 2026-10-30)
+### 13. Registration matches the FAIR Data Point reference implementation's own ping signature exactly
 
+Added 2026-10-31, at the user's explicit request to make this Index a drop-in replacement for the
+reference-implementation Index wherever existing infrastructure already knows how to register with
+one - a real FDP's own periodic self-ping, or `FDP-Index-Proxy` (the project this Index is meant to
+make unnecessary - see "Why this exists"). Read the actual upstream source rather than guess:
+`FAIRDataPoint`'s `IndexPingController` (`@RequestMapping("/")`, `@PostMapping`, body `PingDTO{
+@NotNull @URL String clientUrl }`, `@ResponseStatus(HttpStatus.NO_CONTENT)` - i.e. `204` on
+success, no body) and confirmed live that `FDP-Index-Proxy`'s own client code
+(`FDP.call_fdp_index`) POSTs exactly `{clientUrl: proxied_address}.to_json` to that same bare root
+URL with no `Authorization` header at all. `POST /` on this Index now matches that precisely:
+`{"clientUrl": "<url>"}` in, `204` with an empty body out on success, `400` with `{"error": "..."}`
+on a malformed request or a QC/fetch rejection - `clientUrl` is treated as both the registered
+`uri` and the fetch `url` (the ordinary case already), and the full traversal/splitting pipeline
+(decision #1) still runs underneath; only the HTTP contract changed, not what registration does.
+
+**This replaced, not supplemented, the previous Bearer-protected `POST /entries`.** Deliberately
+not kept as a second route alongside the new one - the user's own words: "having one protected
+route, and another non-protected route, that are both publicly known, does nothing for us." A
+second, differently-authenticated front door to the same effect is not real protection, it's just
+more surface to reason about. The admin UI's register form calls the same open `POST /` now too -
+its "API key" field is only for `/entries/recheck` and `/entries/delete`, unchanged.
+
+**Real trade-off, accepted deliberately, not overlooked:** registration is now an open, unauthenticated
+write endpoint, matching the reference implementation's own trust model (which relies on per-IP/
+per-URL rate limiting, not a key, to bound abuse) rather than decision #5's original one. This
+Index does **not** implement that rate limiting (out of scope for matching the *signature* - a
+behavioral addition, not an interface one) - a known gap, not a silent omission; add one (e.g. at
+the nginx layer, decision #12) before relying on this in a hostile-network deployment.
+
+**Consequence for the response body:** since `204` has no content, a caller gets no synchronous
+`discovered`/`discovery_failures`/`warnings` report from the ping call itself anymore - exactly
+the reference implementation's own limitation (its harvesting is asynchronous, decoupled from the
+ping's HTTP response entirely). That information isn't lost, just no longer synchronous: every
+discovered entity still gets its own registry entry (visible via `GET /entries`), and a registered
+entry's own `warnings` field is still populated and visible there too.
+
+## Punch list before this can run anywhere real (last updated 2026-10-31)
+
+- **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match
+  the reference implementation's own signature exactly, but did not add the rate limiting that
+  implementation relies on instead of a key. Anyone who can reach this Index can trigger an
+  ingest/traversal run for any URL, as often as they like. Add it (e.g. at the nginx layer, decision
+  #12) before deploying this somewhere a hostile client could reach it.
 - **No deployment target (host) chosen yet.** The deployment artifacts now exist and are verified
   (decision #12), but the user is still looking for an actual server to run them on for partners
   to test against.

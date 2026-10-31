@@ -3,7 +3,6 @@ from unittest.mock import Mock
 import pytest
 
 from lean_fdp_index.app import create_app
-from lean_fdp_index.ingest import EntityResult
 from lean_fdp_index.qc import DataServiceCheck, QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
 
@@ -16,112 +15,54 @@ def client():
     return app.test_client()
 
 
-def test_missing_auth_is_rejected(client):
-    r = client.post("/entries", json={"uri": "https://example.org/1", "url": "https://example.org/1"})
-    assert r.status_code == 401
-
-
-def test_wrong_key_is_rejected(client):
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer wrong-key"},
+def test_ping_requires_no_auth(client, mocker):
+    """Matches the FAIR Data Point reference implementation's own Index ping
+    endpoint exactly (POST /, {clientUrl}, no auth, 204) - deliberately the only
+    registration route, deliberately open, so anything already built to ping a
+    reference-implementation Index can point here unmodified."""
+    report = QcReport(verdict=Verdict.ACCEPT, reason="ok")
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
     )
-    assert r.status_code == 401
+
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
+
+    assert r.status_code == 204
 
 
-def test_missing_fields_is_bad_request(client):
-    r = client.post("/entries", json={"uri": "https://example.org/1"}, headers={"Authorization": "Bearer test-key"})
+def test_ping_missing_client_url_is_bad_request(client):
+    r = client.post("/", json={})
     assert r.status_code == 400
 
 
-def test_accept_returns_201(client, mocker):
-    """ingest() owns its own registry writes now (for itself and anything it
-    discovers) - the route itself no longer touches the registry directly."""
+def test_ping_non_url_client_url_is_bad_request(client):
+    r = client.post("/", json={"clientUrl": "not-a-url"})
+    assert r.status_code == 400
+
+
+def test_ping_non_string_client_url_is_bad_request(client):
+    r = client.post("/", json={"clientUrl": 12345})
+    assert r.status_code == 400
+
+
+def test_ping_accept_returns_204_with_empty_body(client, mocker):
     report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
-    mocker.patch(
+    mock_ingest = mocker.patch(
         "lean_fdp_index.app.ingest_module.ingest",
         return_value=Mock(error=None, report=report, discovered=[]),
     )
 
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
-    )
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
 
-    assert r.status_code == 201
-    assert r.get_json()["verdict"] == "accept"
-    assert r.get_json()["discovered"] == 0
+    assert r.status_code == 204
+    assert r.data == b""
+    mock_ingest.assert_called_once_with("https://example.org/1", "https://example.org/1", mocker.ANY)
 
 
-def test_accept_reports_discovered_entity_count(client, mocker):
-    report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
-    discovered = [
-        EntityResult(uri="https://x/a", url="https://x/a", verdict=Verdict.ACCEPT),
-        EntityResult(uri="https://x/b", url="https://x/b", verdict=Verdict.ACCEPT_WITH_WARNING),
-        EntityResult(uri="https://x/c", url="https://x/c", verdict=Verdict.ACCEPT),
-    ]
-    mocker.patch(
-        "lean_fdp_index.app.ingest_module.ingest",
-        return_value=Mock(error=None, report=report, discovered=discovered),
-    )
-
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
-    )
-
-    assert r.get_json()["discovered"] == 3
-    assert r.get_json()["discovery_failures"] == []
-
-
-def test_accept_separates_discovery_failures_from_discovered_count(client, mocker):
-    """A dead/unreachable traversal target (e.g. a stale pointer in the source FDP's
-    own data, like the real Duchenne FDP's dangling dataservice/ URIs found live)
-    shouldn't silently inflate the discovered count or disappear without a trace."""
-    report = QcReport(verdict=Verdict.ACCEPT, reason="ok", triple_count=5)
-    discovered = [
-        EntityResult(uri="https://x/a", url="https://x/a", verdict=Verdict.ACCEPT),
-        EntityResult(
-            uri="https://x/dead", url="https://x/dead", verdict=Verdict.REJECT, reason="HTTP 404"
-        ),
-    ]
-    mocker.patch(
-        "lean_fdp_index.app.ingest_module.ingest",
-        return_value=Mock(error=None, report=report, discovered=discovered),
-    )
-
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
-    )
-
-    body = r.get_json()
-    assert body["discovered"] == 1
-    assert body["discovery_failures"] == [{"uri": "https://x/dead", "reason": "HTTP 404"}]
-
-
-def test_reject_returns_422(client, mocker):
-    report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
-    mocker.patch(
-        "lean_fdp_index.app.ingest_module.ingest",
-        return_value=Mock(error=None, report=report, discovered=[]),
-    )
-
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
-    )
-
-    assert r.status_code == 422
-    assert r.get_json()["verdict"] == "reject"
-
-
-def test_accept_with_warning_returns_201_with_warnings_listed(client, mocker):
+def test_ping_accept_with_warning_also_returns_204(client, mocker):
+    """Warnings land on the registry entry itself (visible via GET /entries) - the
+    ping response has no body to report them in, matching upstream."""
     report = QcReport(
         verdict=Verdict.ACCEPT_WITH_WARNING,
         reason="1 of 1 DataService(s) dead",
@@ -133,16 +74,35 @@ def test_accept_with_warning_returns_201_with_warnings_listed(client, mocker):
         return_value=Mock(error=None, report=report, discovered=[]),
     )
 
-    r = client.post(
-        "/entries",
-        json={"uri": "https://example.org/1", "url": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
+
+    assert r.status_code == 204
+    assert r.data == b""
+
+
+def test_ping_reject_returns_400_with_reason(client, mocker):
+    report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error=None, report=report, discovered=[]),
     )
 
-    assert r.status_code == 201
-    body = r.get_json()
-    assert body["verdict"] == "accept_with_warning"
-    assert len(body["warnings"]) == 1
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
+
+    assert r.status_code == 400
+    assert r.get_json()["error"] == "empty harvest"
+
+
+def test_ping_fetch_error_returns_400_with_error(client, mocker):
+    mocker.patch(
+        "lean_fdp_index.app.ingest_module.ingest",
+        return_value=Mock(error="could not retrieve RDF: connection refused", report=None, discovered=[]),
+    )
+
+    r = client.post("/", json={"clientUrl": "https://dead.example/"})
+
+    assert r.status_code == 400
+    assert r.get_json()["error"] == "could not retrieve RDF: connection refused"
 
 
 def test_index_page_serves_html(client):

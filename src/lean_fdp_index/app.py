@@ -37,6 +37,29 @@ def create_app(store, api_key: str | None = None) -> Flask:
     def index():
         return (_STATIC_DIR / "index.html").read_text(), 200, {"Content-Type": "text/html"}
 
+    @app.post("/")
+    def receive_ping():
+        """Matches the FAIR Data Point reference implementation's own Index ping
+        endpoint exactly (IndexPingController: POST /, body {"clientUrl": "..."},
+        204 on success) - not our own invention, so that anything already built to
+        ping a reference-implementation Index (a real FDP's self-ping, FDP-Index-Proxy)
+        can point here with zero changes on their end. Deliberately the only
+        registration route and deliberately unauthenticated, same as upstream - a
+        second, Bearer-protected registration route alongside this one would just be
+        a second, differently-locked front door into the same thing, not real
+        protection (see ARCHITECTURE.md decision #13)."""
+        client_url = (request.get_json(silent=True) or {}).get("clientUrl")
+        if not client_url or not isinstance(client_url, str) or not client_url.startswith(("http://", "https://")):
+            return jsonify({"error": "'clientUrl' must be a http(s) URL"}), 400
+
+        result = ingest_module.ingest(client_url, client_url, store)
+
+        if result.error or result.report.verdict == Verdict.REJECT:
+            reason = result.error or result.report.reason
+            return jsonify({"error": reason}), 400
+
+        return "", 204
+
     @app.get("/openapi.yaml")
     def openapi_spec():
         return (_STATIC_DIR / "openapi.yaml").read_text(), 200, {"Content-Type": "application/yaml"}
@@ -58,34 +81,6 @@ def create_app(store, api_key: str | None = None) -> Flask:
             "limit": limit,
             "offset": offset,
         })
-
-    @app.post("/entries")
-    def register_entry():
-        if not _authorized():
-            return jsonify({"error": "unauthorized"}), 401
-
-        data = request.get_json(silent=True) or {}
-        uri, url = data.get("uri"), data.get("url")
-        if not uri or not url:
-            return jsonify({"error": "both 'uri' and 'url' are required"}), 400
-
-        result = ingest_module.ingest(uri, url, store)
-
-        if result.error:
-            return jsonify({"verdict": "reject", "error": result.error}), 422
-
-        found = [e for e in result.discovered if e.verdict != Verdict.REJECT]
-        unreachable = [e for e in result.discovered if e.verdict == Verdict.REJECT]
-        body = {
-            "verdict": result.report.verdict.value,
-            "reason": result.report.reason,
-            "warnings": result.report.warnings,
-            "notices": result.report.notices,
-            "discovered": len(found),
-            "discovery_failures": [{"uri": e.uri, "reason": e.reason} for e in unreachable],
-        }
-        status = 422 if result.report.verdict == Verdict.REJECT else 201
-        return jsonify(body), status
 
     @app.post("/entries/recheck")
     def recheck_entry_route():

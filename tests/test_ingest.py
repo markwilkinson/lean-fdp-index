@@ -164,12 +164,15 @@ def test_traversal_skips_a_failed_child_without_failing_the_parent(mocker):
 
 def test_severe_failure_never_touches_store(mocker):
     mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mock_log = mocker.patch("lean_fdp_index.ingest.failure_log.log_failure")
     store = _mock_store()
 
     result = ingest.ingest("https://not-in-the-graph.example/", "https://example.org/catalog/1", store)
 
     assert result.verdict == qc.Verdict.REJECT
     store.put_graph.assert_not_called()
+    mock_log.assert_called_once()
+    assert mock_log.call_args.args[0] == "https://example.org/catalog/1"
 
 
 def test_fetch_error_is_rejected_without_touching_store(mocker):
@@ -177,6 +180,7 @@ def test_fetch_error_is_rejected_without_touching_store(mocker):
         "lean_fdp_index.ingest.fetch.fetch_rdf",
         side_effect=fetch.FetchError("could not retrieve RDF: connection refused"),
     )
+    mock_log = mocker.patch("lean_fdp_index.ingest.failure_log.log_failure")
     store = _mock_store()
 
     result = ingest.ingest("https://example.org/catalog/1", "https://dead.example/", store)
@@ -184,10 +188,12 @@ def test_fetch_error_is_rejected_without_touching_store(mocker):
     assert result.verdict == qc.Verdict.REJECT
     assert result.error is not None
     store.put_graph.assert_not_called()
+    mock_log.assert_called_once_with("https://dead.example/", result.error, mocker.ANY)
 
 
 def test_unparseable_rdf_is_rejected(mocker):
     mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=("this is not valid turtle {{{", "turtle"))
+    mock_log = mocker.patch("lean_fdp_index.ingest.failure_log.log_failure")
     store = _mock_store()
 
     result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
@@ -195,3 +201,24 @@ def test_unparseable_rdf_is_rejected(mocker):
     assert result.verdict == qc.Verdict.REJECT
     assert "unparseable" in result.error
     store.put_graph.assert_not_called()
+    mock_log.assert_called_once_with("https://example.org/catalog/1", result.error, mocker.ANY)
+
+
+def test_traversal_discovered_child_failure_is_also_logged(mocker):
+    """The rolling failure log must capture rejections no matter where they happen -
+    a direct registration, or a sub-resource that only turned up via traversal."""
+    fetches = {"https://example.org/catalog/1": (CATALOG_WITH_POINTER, "turtle")}
+    mocker.patch(
+        "lean_fdp_index.ingest.fetch.fetch_rdf",
+        side_effect=lambda u: fetches[u] if u in fetches else (_ for _ in ()).throw(
+            fetch.FetchError("could not retrieve RDF: connection refused")
+        ),
+    )
+    mock_log = mocker.patch("lean_fdp_index.ingest.failure_log.log_failure")
+    store = _mock_store()
+
+    ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    mock_log.assert_called_once()
+    assert mock_log.call_args.args[0] == "https://example.org/dataset/1"
+    assert "connection refused" in mock_log.call_args.args[1]

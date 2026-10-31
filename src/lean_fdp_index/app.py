@@ -1,11 +1,10 @@
-import datetime
 import os
 from pathlib import Path
 
 from flask import Flask, jsonify, request
 
 from . import ingest as ingest_module
-from . import registry, scheduler
+from . import registry
 from .qc import Verdict
 
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -47,7 +46,15 @@ def create_app(store, api_key: str | None = None) -> Flask:
         registration route and deliberately unauthenticated, same as upstream - a
         second, Bearer-protected registration route alongside this one would just be
         a second, differently-locked front door into the same thing, not real
-        protection (see ARCHITECTURE.md decision #13)."""
+        protection (see ARCHITECTURE.md decision #13). This is also how you re-check
+        an already-registered entry: ingest() treats a repeat registration of the same
+        URL identically to the first one (resets its failure count on success, same as
+        a dedicated recheck would) - there is no separate recheck endpoint, for the
+        same one-way-to-do-things reason. The one thing a repeat POST here does NOT do
+        that the scheduled cron recheck does: advance the self-curation failure count
+        on REJECT. ingest() never touches an existing entry on failure, by design (see
+        _fetch_and_parse/run_qc's early returns) - only scheduler.recheck_entry, which
+        only the cron's recheck-all calls, does that bookkeeping."""
         client_url = (request.get_json(silent=True) or {}).get("clientUrl")
         if not client_url or not isinstance(client_url, str) or not client_url.startswith(("http://", "https://")):
             return jsonify({"error": "'clientUrl' must be a http(s) URL"}), 400
@@ -81,19 +88,6 @@ def create_app(store, api_key: str | None = None) -> Flask:
             "limit": limit,
             "offset": offset,
         })
-
-    @app.post("/entries/recheck")
-    def recheck_entry_route():
-        if not _authorized():
-            return jsonify({"error": "unauthorized"}), 401
-
-        uri = (request.get_json(silent=True) or {}).get("uri")
-        entry = registry.get_entry(store, uri) if uri else None
-        if entry is None:
-            return jsonify({"error": "not registered"}), 404
-
-        action = scheduler.recheck_entry(entry, store, datetime.datetime.now())
-        return jsonify({"action": action})
 
     @app.post("/entries/delete")
     def delete_entry_route():

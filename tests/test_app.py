@@ -125,9 +125,9 @@ def test_list_entries_returns_page_envelope_with_total(client, mocker):
     entries = [
         RegistryEntry(
             uri="https://example.org/a", url="https://example.org/a", title="Apple",
-            resource_type="Catalog", status="accept",
+            resource_type="Catalog", status="accepted",
         ),
-        RegistryEntry(uri="https://example.org/b", url="https://example.org/b", title=None, status="reject"),
+        RegistryEntry(uri="https://example.org/b", url="https://example.org/b", title=None, status="accepted"),
     ]
     mock_list = mocker.patch("lean_fdp_index.app.registry.list_entries", return_value=entries)
     mocker.patch("lean_fdp_index.app.registry.count_entries", return_value=137)
@@ -163,38 +163,14 @@ def test_list_entries_rejects_bad_pagination_params(client):
     assert client.get("/entries?offset=-1").status_code == 400
 
 
-def test_recheck_requires_auth(client):
+def test_recheck_route_no_longer_exists(client):
+    """No separate recheck endpoint - re-POSTing the same clientUrl to / does the
+    same thing (decision #13's extension: 'one way to do things'). Only
+    /entries/delete still needs a key; a failed ping intentionally leaves the
+    registry untouched, same as before - only the cron's recheck-all does the
+    failure-count/auto-delete bookkeeping now."""
     r = client.post("/entries/recheck", json={"uri": "https://example.org/1"})
-    assert r.status_code == 401
-
-
-def test_recheck_unregistered_uri_is_not_found(client, mocker):
-    mocker.patch("lean_fdp_index.app.registry.get_entry", return_value=None)
-
-    r = client.post(
-        "/entries/recheck",
-        json={"uri": "https://missing.example/"},
-        headers={"Authorization": "Bearer test-key"},
-    )
-
     assert r.status_code == 404
-
-
-def test_recheck_triggers_scheduler_and_returns_action(client, mocker):
-    entry = RegistryEntry(uri="https://example.org/1", url="https://example.org/1")
-    mocker.patch("lean_fdp_index.app.registry.get_entry", return_value=entry)
-    mock_recheck = mocker.patch("lean_fdp_index.app.scheduler.recheck_entry", return_value="kept")
-
-    r = client.post(
-        "/entries/recheck",
-        json={"uri": "https://example.org/1"},
-        headers={"Authorization": "Bearer test-key"},
-    )
-
-    assert r.status_code == 200
-    assert r.get_json()["action"] == "kept"
-    mock_recheck.assert_called_once()
-    assert mock_recheck.call_args.args[0] is entry
 
 
 def test_delete_requires_auth(client):

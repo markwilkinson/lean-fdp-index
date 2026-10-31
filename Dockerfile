@@ -14,10 +14,7 @@ RUN apt-get update -qq && \
       gosu \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user, UID pinned to 1000 (matches Severance's convention). Nothing here needs
-# to chown a mounted volume (unlike Severance's external component) - this app keeps no
-# local state at all, everything lives in Virtuoso - so root is only ever needed
-# momentarily, to let cron's own daemon start and to install the crontab below.
+# Non-root user, UID pinned to 1000 (matches Severance's convention).
 RUN groupadd -r -g 1000 lean && \
     useradd -r -u 1000 -g lean -d /app -s /sbin/nologin -c "Docker app user" lean
 
@@ -45,6 +42,14 @@ RUN chmod +x /entrypoint.sh
 
 ENV PORT=5055
 EXPOSE 5055
+
+# The one piece of local state this app keeps - the rolling CSV failure log
+# (failure_log.py) - needs a volume, unlike everything else, which lives in Virtuoso.
+# entrypoint.sh chowns this at startup (root, before dropping to `lean`) since a bind
+# mount's ownership comes from the host side, not whatever this image set at build
+# time - see deploy/docker-compose.yml's `index.cap_add` for the capability this needs.
+ENV LEAN_FDP_INDEX_FAILURE_LOG=/data/failures.csv
+VOLUME /data
 
 # Starts as root (needed for `cron` itself and to install the crontab's captured
 # env) - entrypoint.sh execs the actual web server via gosu, dropping to `lean`.

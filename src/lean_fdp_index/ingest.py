@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import rdflib
 from rdflib.namespace import DCTERMS, RDF
 
-from . import beacon, fetch, normalize, qc, registry, traverse
+from . import beacon, failure_log, fetch, normalize, qc, registry, traverse
 from .vocab import DCAT, FDP
 
 # Preference order for the human-readable "type" column: the 4 core DCAT types (an
@@ -157,6 +157,7 @@ def ingest(
 
     graph, fmt_or_error = _fetch_and_parse(url)
     if graph is None:
+        failure_log.log_failure(url, fmt_or_error, now)
         return IngestResult(verdict=qc.Verdict.REJECT, error=fmt_or_error)
 
     title = _title_of(graph, uri)
@@ -164,6 +165,7 @@ def ingest(
 
     report = qc.run_qc(graph, uri, url_checker, beacon_checker)
     if report.verdict == qc.Verdict.REJECT:
+        failure_log.log_failure(url, report.reason, now)
         return IngestResult(verdict=report.verdict, report=report, title=title, resource_type=resource_type)
 
     added = normalize.inject_has_part(graph)

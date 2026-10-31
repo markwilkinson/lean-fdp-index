@@ -275,17 +275,32 @@ choice — it's language-agnostic either way.
 ### 11. Admin UI: one static HTML page, server-side sort/page, no build step
 
 Added 2026-10-30. A single `static/index.html` (vanilla JS, no framework/bundler) served by the
-same Flask app at `/`, listing registered entries with a Ping (re-check) and Delete button per
-row, plus a one-field form to register a new URL (the field becomes `clientUrl` - decision #13 -
-used as both the registered URI and the fetch URL). Re-check and delete require a Bearer API key,
-entered once and cached in `localStorage`; `GET /entries` and registration itself (decision #13)
-are both unauthenticated.
+same Flask app at `/`, listing registered entries with a Ping and Delete button per row, plus a
+one-field form to register a new URL (the field becomes `clientUrl` - decision #13 - used as both
+the registered URI and the fetch URL).
 
 **Updated 2026-10-31 for decision #13:** registering a split URI/fetch-URL pair (where the
 resource's own identifying URI differs from the URL its RDF is fetched from) is no longer possible
 through the HTTP API at all, only through the CLI (`lean-fdp-index register <uri> <url>`) - the
 reference-implementation-compatible `clientUrl` field has no way to express two different values.
 A known, accepted narrowing of the HTTP API's capability in exchange for drop-in compatibility.
+
+**Updated again 2026-10-31, same day, for decision #13's further extension:** there is no longer a
+separate recheck endpoint at all - "Ping" now calls the exact same open `POST /` as registering a
+new URL, since re-registering an already-known one has an identical effect on success (fresh fetch,
+fresh store, title/type/warnings refreshed, failure count reset to 0). Caught live, by the user,
+that the first cut of this left "Ping" still Bearer-protected while registration itself had just
+become open - "one protected route and one open route, both publicly known, does nothing for us"
+applies just as much to recheck-vs-register as it did to the original two registration routes.
+`/entries/delete` is now the *only* authenticated route left: the one genuinely irreversible action
+(no "just re-register it" undo), as distinct from register/ping/list, which are all safe to repeat.
+One real behavior change, confirmed and accepted: a manually-triggered ping that fails does nothing
+to the registry at all now (`ingest()` never touches an existing entry on REJECT, by design) -
+only the scheduled cron's `recheck-all` (which calls `scheduler.recheck_entry` directly in Python,
+entirely unaffected by this route removal) still advances the consecutive-failure count and
+auto-deletes past the threshold. Self-curation remains fully automatic; a human clicking "Ping" no
+longer has any pruning side effect, which is arguably more correct than before (pruning driven by
+the scheduled check, not by whoever happens to be looking at the admin UI at the time).
 
 Anticipating several hundred registered entries by the end of the project, sorting and pagination
 happen in the SPARQL query (`registry.list_entries`'s `ORDER BY`/`LIMIT`/`OFFSET` against the
@@ -330,12 +345,13 @@ No application-level database — everything is RDF, queryable through the one p
 Python (`rdflib` + Flask). `src/lean_fdp_index/`: `fetch.py` (content-negotiated GET + liveness
 check), `qc.py` (the QC pipeline below), `normalize.py` (our-copy-only enrichment), `traverse.py`
 (discoverable-entity detection, CBD extraction, containment-predicate traversal targets - decision
-#1's revision), `beacon.py` (live Beacon-v2 probing), `store.py` (Virtuoso Graph Store Protocol +
-Digest auth), `registry.py` (registry-graph RDF), `ingest.py` (orchestration: fetch → QC → normalize
-→ split/traverse → store → register, recursively), `app.py` (`GET /` the admin UI, `POST /` the
-reference-implementation-compatible registration ping - decision #13, `GET /entries`,
-`POST /entries/recheck`/`/entries/delete` - the latter two Bearer/API-key protected),
-`static/index.html` (the admin UI, decision #11), `cli.py` (`register`/`recheck-all`, installs as
+#1's revision), `beacon.py` (live Beacon-v2 probing), `failure_log.py` (rolling CSV rejection log -
+see its own decision below), `store.py` (Virtuoso Graph Store Protocol + Digest auth), `registry.py`
+(registry-graph RDF), `ingest.py` (orchestration: fetch → QC → normalize → split/traverse → store →
+register, recursively), `app.py` (`GET /` the admin UI, `POST /` the reference-implementation-
+compatible registration ping - decision #13, `GET /entries`, `POST /entries/delete` - the only
+Bearer/API-key-protected route left), `static/index.html` (the admin UI, decision #11), `cli.py`
+(`register`/`recheck-all`, installs as
 the `lean-fdp-index` command), `wsgi.py` (dev-server entry point). Pipeline, per document fetched
 (root or any traversal target - recursive, see decision #1's revision for the traversal/splitting
 half of this):
@@ -430,10 +446,13 @@ Added 2026-10-30. Three services (`deploy/docker-compose.yml`, built image from 
 published port). All three run `security_opt: no-new-privileges:true` and `cap_drop: ALL`, with
 only the specific capabilities each actually needs added back - verified live, not guessed:
 `virtuoso` needs `DAC_OVERRIDE`/`CHOWN`/`FOWNER`/`SETUID`/`SETGID` (its own vendor entrypoint fails
-without them); `index` needs only `SETUID`/`SETGID` (for cron's root daemon to drop to `lean` when
-spawning the recheck-all job); `proxy` (the `nginxinc/nginx-unprivileged` image) needs nothing
-added back at all. Matches the hardening posture of Severance's own Dockerfiles (plain public base
-images, pinned UID-1000 non-root app user, gosu to drop root→app cleanly) - see `Dockerfile` and
+without them); `index` needs `SETUID`/`SETGID` (for cron's root daemon to drop to `lean` when
+spawning the recheck-all job) and, as of the rolling failure-log CSV (see the failure-log decision
+below), `CHOWN` too (entrypoint.sh chowns the `./data` bind mount at startup - its ownership comes
+from the host side, not whatever the image set at build time, the same reason Severance's external
+component needs it); `proxy` (the `nginxinc/nginx-unprivileged` image) needs nothing added back at
+all. Matches the hardening posture of Severance's own Dockerfiles (plain public base images, pinned
+UID-1000 non-root app user, gosu to drop root→app cleanly) - see `Dockerfile` and
 `deploy/entrypoint.sh`.
 
 Virtuoso serves its anonymous `/sparql` and its privileged `/sparql-auth`/
@@ -509,6 +528,41 @@ the reference implementation's own limitation (its harvesting is asynchronous, d
 ping's HTTP response entirely). That information isn't lost, just no longer synchronous: every
 discovered entity still gets its own registry entry (visible via `GET /entries`), and a registered
 entry's own `warnings` field is still populated and visible there too.
+
+### 14. A rolling CSV failure log, for spotting systematic publisher errors over time
+
+Added 2026-10-31. The admin UI already shows a registration's own failures on-screen (decision
+#13's extension above), but that's only ever visible for one registration at a time, to whoever
+happened to be looking right then - nowhere to come back to later and ask "are our users making
+the same mistake repeatedly?" `failure_log.py`'s `log_failure(url, reason, now)` appends one row
+(plain CSV: `url,date,reason`) to a file whose path is `LEAN_FDP_INDEX_FAILURE_LOG` (default
+`lean-fdp-index-failures.csv` in the working directory for local/CLI use; the deployment sets it to
+`/data/failures.csv`, backed by a new bind mount - see decision #12's `index.cap_add` update).
+
+Called from exactly two places, both inside `ingest()` itself - its fetch/parse-error early return,
+and its QC-REJECT early return - never from `app.py`/`cli.py`/`scheduler.py`. Because traversal
+recurses through this same `ingest()` function for every discovered sub-resource, those two call
+sites automatically cover every rejection path there is: a direct registration, a recheck, and a
+traversal-discovered child failing mid-crawl, with no separate logging code needed for any of them.
+Verified live against the real Duchenne FDP's 4 known dead pointers - all 4 landed in `/data/
+failures.csv` on the host, correctly quoted/escaped (plain `csv.writer`, not hand-built strings),
+and survived a container recreate.
+
+Best-effort, deliberately: a failure to write the log itself (disk full, permission denied) is
+caught, reported to stderr, and swallowed - never raised. This is a side channel for future
+analysis, not part of the request/response contract; it must never be the reason an already-handled
+rejection turns into an unhandled 500.
+
+### 15. Verdict strings are past tense - a status report, not an imperative
+
+Added 2026-10-31, per the user: "accept" (and "accept_with_warning") read as a command ("accept!"),
+not a report of what happened. `qc.Verdict`'s *values* changed to `"accepted"`/
+`"accepted_with_warning"`/`"rejected"` (the enum member names - `Verdict.ACCEPT` etc. - are
+unchanged, so this touched nothing outside the handful of places that serialize or compare the
+string itself: the registry's `status` field, the admin UI's status-pill logic, and the API/
+OpenAPI docs). `"reject"` → `"rejected"` was not explicitly requested but extended here too, for
+the same grammatical reason, applied consistently rather than leaving one verdict out of three
+past-tense and the other two not.
 
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 

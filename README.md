@@ -76,18 +76,29 @@ the full security posture (capability drops, the nginx allowlist that keeps Virt
 `-auth` endpoints off the public internet, and the cron setup). TLS is assumed to be terminated
 upstream of this host, not inside the stack.
 
-## Status (last updated 2026-10-30)
+Every registration/re-check rejection (whatever URL, whatever path - direct, via the UI, or
+discovered mid-traversal) is appended to a rolling CSV log at `./data/failures.csv` on the host
+(`url,date,reason`) - useful for spotting whether your users are making the same mistake
+repeatedly, not just whatever's visible on-screen for one registration at a time. Path is
+`LEAN_FDP_INDEX_FAILURE_LOG`; defaults to `lean-fdp-index-failures.csv` in the working directory
+for local/CLI use outside Docker.
 
-Built, tested (102 passing tests, CI green), and verified live against a real sandbox Virtuoso,
+## Status (last updated 2026-10-31)
+
+Built, tested (107 passing tests, CI green), and verified live against a real sandbox Virtuoso,
 real reference-implementation FDPs, and a full hardened Docker deployment with cron actually
 running inside the container - see ARCHITECTURE.md's punch list for what's still open.
 Registration now traverses and splits reference-implementation-style FDPs automatically
 (ARCHITECTURE.md decision #1) - verified live against the real `https://w3id.org/duchenne-fdp`
-(one `register` call discovered and registered 8 further resources 3 levels deep, correctly
+(one registration call discovered and registered 8 further resources 3 levels deep, correctly
 skipped 4 dead pointers, and the fixed VP Portal queries found all 9). Each registered entry now
 also records its resource type (Catalog, Dataset, DataService...), shown as its own column in the
-admin UI, which also got a visual pass (restyled, zebra-striped rows, a logo/favicon) and now
-surfaces per-entity warnings and unreachable-discovery failures in detail rather than a bare
-verdict. Not yet done: an actual deployment *host* to run this on, and a scoped non-`dba` Virtuoso
-service account (the DROP/CLEAR privilege question is still unverified for a restricted account) -
-both deliberately deferred.
+admin UI. Registration itself now matches the FAIR Data Point reference implementation's own Index
+ping endpoint exactly (`POST /`, `{"clientUrl": "..."}`, no API key - decision #13), making this a
+drop-in replacement wherever existing infrastructure already knows how to ping an Index; there's no
+longer a separate re-check endpoint either, since re-registering an already-known URL does the same
+thing - `/entries/delete` is the only route left that needs a key. Every rejection, from any path,
+is also appended to a rolling CSV failure log for spotting systematic publisher errors over time
+(decision #14). Not yet done: an actual deployment *host* to run this on, a scoped non-`dba`
+Virtuoso service account (the DROP/CLEAR privilege question is still unverified for a restricted
+account), and rate limiting on the now-open registration endpoint - all deliberately deferred.

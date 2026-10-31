@@ -11,8 +11,11 @@ info:
     Data Point reference implementation's own Index ping endpoint exactly (same
     request/response shape, same lack of an API key), so anything already built to
     register with a reference-implementation Index - a real FDP's own self-ping,
-    `FDP-Index-Proxy` - can register here with zero changes. `/entries/recheck` and
-    `/entries/delete` require a Bearer API key.
+    `FDP-Index-Proxy` - can register here with zero changes. There is no separate
+    re-check endpoint: re-POSTing an already-registered URL to `/` does the same
+    thing. `/entries/delete` is the only route that requires a Bearer API key - the
+    one genuinely irreversible action, unlike register/ping/list, which are all safe
+    to repeat.
   version: "0.2.0"
   license:
     name: See repository LICENSE
@@ -44,6 +47,14 @@ paths:
         file). Each such discovered resource gets its own named graph and its own
         registry entry too - not reported in this response (which has no body on
         success, matching upstream), but visible afterward via `GET /entries`.
+
+        Also how you re-check an already-registered entry: re-POSTing the same
+        `clientUrl` has an identical effect on success (fresh fetch, fresh store,
+        failure count reset to 0) - there is no separate recheck endpoint. The one
+        difference from the scheduled daily recheck: on failure, this endpoint leaves
+        the existing entry completely untouched (no consecutive-failure increment, no
+        auto-delete) - only the scheduled cron recheck advances that self-curation
+        bookkeeping.
       requestBody:
         required: true
         content:
@@ -124,7 +135,7 @@ paths:
                     url: "https://fdp.example.org/catalog/1"
                     title: "Example Catalog"
                     type: "Catalog"
-                    status: "accept"
+                    status: "accepted"
                     consecutive_failures: 0
                     last_checked: "2026-10-30T22:39:04.478792"
                     last_success: "2026-10-30T22:39:04.478792"
@@ -134,58 +145,6 @@ paths:
                 offset: 0
         "400":
           description: limit/offset are not valid integers, or are out of range.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-  /entries/recheck:
-    post:
-      tags: [entries]
-      summary: Re-check one already-registered entry
-      description: >
-        Re-runs the same ingest pipeline as registration (including traversal) for an
-        existing entry. On failure, increments its consecutive-failure count and
-        deletes the entry outright once the self-curation threshold is crossed (3
-        consecutive failures, or more than 7 days since the last success) - this is
-        also what the daily scheduled recheck does, for every registered entry.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [uri]
-              properties:
-                uri:
-                  type: string
-                  format: uri
-            example:
-              uri: "https://fdp.example.org/"
-      responses:
-        "200":
-          description: Re-check ran.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [action]
-                properties:
-                  action:
-                    type: string
-                    enum: [kept, deleted]
-              example:
-                action: "kept"
-        "401":
-          description: Missing or wrong Bearer token.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: No entry registered under that `uri`.
           content:
             application/json:
               schema:
@@ -247,9 +206,10 @@ components:
       description: >
         A single shared API key, set via the LEAN_FDP_INDEX_API_KEY environment
         variable on the server. Send as `Authorization: Bearer <key>`. If the server
-        has no key configured, every route that requires it refuses every request
-        (fails closed) regardless of what's sent. Registration (`POST /`) deliberately
-        does not use this - see its own description.
+        has no key configured, `/entries/delete` refuses every request (fails
+        closed) regardless of what's sent. Nothing else in this API uses this -
+        registration/re-check (`POST /`) is deliberately open, see its own
+        description.
 
   schemas:
     Entry:
@@ -262,7 +222,7 @@ components:
         url:
           type: string
           format: uri
-          description: The URL this entry is re-fetched from on each recheck.
+          description: The URL this entry is re-fetched from on each re-registration.
         title:
           type: string
           nullable: true
@@ -277,11 +237,11 @@ components:
           example: "DataService"
         status:
           type: string
-          enum: [accept, accept_with_warning]
-          description: Only successful entries are ever registered; rejects store nothing.
+          enum: [accepted, accepted_with_warning]
+          description: Only successful entries are ever registered; rejections store nothing.
         consecutive_failures:
           type: integer
-          description: Resets to 0 on every successful recheck.
+          description: Resets to 0 on every successful re-registration.
         last_checked:
           type: string
           format: date-time

@@ -13,7 +13,7 @@ def test_entry_to_graph_includes_core_fields():
     entry = registry.RegistryEntry(
         uri="https://example.org/catalog/1",
         url="https://example.org/dump.ttl",
-        status="accept_with_warning",
+        status="accepted_with_warning",
         consecutive_failures=1,
         last_checked=NOW,
         last_success=NOW,
@@ -113,7 +113,7 @@ def test_get_entry_reconstructs_all_fields():
         _binding(p=str(registry.LEAN.registeredUrl), o="https://example.org/1.ttl"),
         _binding(p=str(registry.LEAN.title), o="Example Catalog"),
         _binding(p=str(registry.LEAN.resourceType), o="Catalog"),
-        _binding(p=str(registry.LEAN.status), o="accept_with_warning"),
+        _binding(p=str(registry.LEAN.status), o="accepted_with_warning"),
         _binding(p=str(registry.LEAN.consecutiveFailures), o="2"),
         _binding(p=str(registry.LEAN.lastChecked), o=NOW.isoformat()),
         _binding(p=str(registry.LEAN.lastSuccess), o=NOW.isoformat()),
@@ -126,7 +126,7 @@ def test_get_entry_reconstructs_all_fields():
     assert entry.url == "https://example.org/1.ttl"
     assert entry.title == "Example Catalog"
     assert entry.resource_type == "Catalog"
-    assert entry.status == "accept_with_warning"
+    assert entry.status == "accepted_with_warning"
     assert entry.consecutive_failures == 2
     assert entry.last_checked == NOW
     assert entry.last_success == NOW
@@ -196,7 +196,7 @@ def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
 
     assert entry.consecutive_failures == 0
     assert entry.last_success == NOW
-    assert entry.status == "accept_with_warning"
+    assert entry.status == "accepted_with_warning"
     assert entry.warnings == ["w"]
     assert entry.resource_type == "Catalog"
     assert entry.title == "My Catalog"

@@ -14,7 +14,7 @@ class RegistryEntry:
     url: str
     title: str | None = None
     resource_type: str | None = None
-    status: str = "accept"
+    status: str = "accepted"
     consecutive_failures: int = 0
     last_checked: datetime.datetime | None = None
     last_success: datetime.datetime | None = None

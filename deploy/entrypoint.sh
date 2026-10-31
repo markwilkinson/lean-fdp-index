@@ -21,6 +21,13 @@ set -e
 } > /etc/cron.d/lean-fdp-index-recheck
 chmod 0600 /etc/cron.d/lean-fdp-index-recheck
 
+# /data is a bind mount (deploy/docker-compose.yml) for the rolling CSV failure log -
+# its ownership comes from the host side regardless of what the image set at build
+# time, so this has to happen here, at runtime, as root, before dropping to `lean`
+# (which both the cron job and gunicorn need to write to it as).
+mkdir -p /data
+chown lean:lean /data
+
 cron
 tail -F /var/log/cron.log &
 

@@ -41,16 +41,20 @@ services:
       - ALL
     cap_add:
       # cron's daemon (started by entrypoint.sh, stays root) needs these to switch to
-      # the `lean` user when it spawns the recheck-all job via /etc/cron.d. Nothing
-      # else: entrypoint.sh writes the crontab file as root for root (chmod only, no
-      # chown needed), and nothing here ever touches a mounted volume, unlike
-      # Severance's external component.
+      # the `lean` user when it spawns the recheck-all job via /etc/cron.d.
       - SETUID
       - SETGID
+      # entrypoint.sh chowns the ./data bind mount (the rolling failure-log CSV) at
+      # startup, same reason Severance's external component needs this - a bind
+      # mount's ownership comes from the host side, not whatever the image set at
+      # build time.
+      - CHOWN
     mem_limit: 512m
     cpus: 1
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
+    volumes:
+      - ./data:/data
     env_file: .env
     environment:
       - LEAN_FDP_INDEX_VIRTUOSO_URL=http://virtuoso:8890

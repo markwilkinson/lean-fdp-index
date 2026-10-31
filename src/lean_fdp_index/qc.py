@@ -17,9 +17,12 @@ _KNOWN_TYPE_STRS = {str(uri) for uri in KNOWN_DATASERVICE_TYPES}
 
 
 class Verdict(str, Enum):
-    ACCEPT = "accept"
-    ACCEPT_WITH_WARNING = "accept_with_warning"
-    REJECT = "reject"
+    # Past tense - a status report ("this was accepted"), not an imperative ("accept!").
+    # Member names unchanged (Verdict.ACCEPT etc.) - only the serialized string values,
+    # which is what actually shows up in the UI/API, changed.
+    ACCEPT = "accepted"
+    ACCEPT_WITH_WARNING = "accepted_with_warning"
+    REJECT = "rejected"
 
 
 @dataclass

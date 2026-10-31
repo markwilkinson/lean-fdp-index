@@ -17,6 +17,11 @@ report/
 # this directory on `up` if it's missing.
 sandbox/database/
 
+# Rolling failure-log CSV bind mount - runtime data, not source. docker-compose
+# recreates this directory on `up` if it's missing.
+deploy/data/
+lean-fdp-index-failures.csv
+
 # Deployment secrets - deploy/env_template is the tracked example.
 **/.env
 

@@ -10,9 +10,10 @@ LEAN_FDP_INDEX_VIRTUOSO_DBA_PASSWORD=
 # known, deferred gap, not fixed by this deployment).
 LEAN_FDP_INDEX_VIRTUOSO_PASSWORD=
 
-# REQUIRED. Bearer token guarding POST /entries, /entries/recheck, /entries/delete.
-# Without this set, those three routes refuse every request (fail-closed) - the admin
-# UI's listing (GET /entries) still works either way. Generate: openssl rand -hex 32
+# REQUIRED. Bearer token guarding POST /entries/delete - the only route that needs
+# one. Without this set, that route refuses every request (fail-closed) - everything
+# else (registration/re-check at POST /, GET /entries) is deliberately open; see
+# ARCHITECTURE.md decision #13. Generate: openssl rand -hex 32
 LEAN_FDP_INDEX_API_KEY=
 
 # Host port the reverse proxy publishes. Change if 80 is already taken on this host.
@@ -21,3 +22,9 @@ LEAN_FDP_INDEX_PUBLIC_PORT=80
 # Image tag / OCI label for the Index app build - cosmetic (visible in
 # `docker inspect`), not required.
 LEAN_FDP_INDEX_VERSION=0.2.0
+
+# Where the rolling CSV failure log (url,date,reason - every registration/re-check
+# rejection, decision #14) is written inside the container. Baked into the image as
+# /data/failures.csv, backed by the ./data bind mount below - only override this if
+# you also change that mount. Not required.
+# LEAN_FDP_INDEX_FAILURE_LOG=/data/failures.csv

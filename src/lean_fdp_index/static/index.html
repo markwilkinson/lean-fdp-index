@@ -165,7 +165,7 @@
 
 <div class="panel">
   <form id="key-form">
-    <label for="api-key">API key (for ping / delete - registration needs none)</label>
+    <label for="api-key">API key (for delete only - registration and ping need none)</label>
     <input id="api-key" type="password" autocomplete="off">
     <button type="submit">Save</button>
   </form>
@@ -257,8 +257,8 @@ function truncate(s, max) {
 }
 
 function statusClass(status) {
-  if (status === "accept") return "ok";
-  if (status === "reject") return "reject";
+  if (status === "accepted") return "ok";
+  if (status === "rejected") return "reject";
   return "warn";
 }
 
@@ -311,17 +311,22 @@ function renderTable(entries) {
 
 async function pingEntry(uri) {
   setStatus("Pinging " + uri + " ...", false);
-  const res = await fetch("/entries/recheck", {
+  // Same POST / as registering a new URL - re-registering an already-known one is
+  // the exact same operation (refreshes its data/title/type, resets its warnings) -
+  // no separate recheck endpoint, no API key needed. On failure this intentionally
+  // does nothing to the entry's failure count; only the scheduled cron recheck does
+  // that self-curation bookkeeping.
+  const res = await fetch("/", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ uri }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientUrl: uri }),
   });
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
     setStatus("Ping failed: " + (body.error || res.status), true);
     return;
   }
-  setStatus(uri + ": " + body.action, false);
+  setStatus("Pinged " + uri, false);
   loadEntries(currentOffset);
 }
 

@@ -6,26 +6,27 @@ in the repo at [`src/lean_fdp_index/static/openapi.yaml`](src/lean_fdp_index/sta
 
 This is **not** how you query the Index's actual data. That's a separate, public, anonymous,
 read-only SPARQL endpoint - see the main [README](README.md#deploying) for that. This API is only
-for registering, re-checking, deleting, and listing entries.
+for registering (which also covers re-checking - see below), deleting, and listing entries.
 
 ## Authentication
 
-Two routes - re-check and delete - mutate an *existing* entry and require a Bearer token:
+Exactly one route requires a Bearer token - deleting an entry, the one genuinely irreversible
+action here:
 
 ```
 Authorization: Bearer <your-api-key>
 ```
 
 The key is whatever `LEAN_FDP_INDEX_API_KEY` was set to on the server. If the server has no key
-configured at all, those two routes refuse every request - fail closed, not open.
+configured at all, `/entries/delete` refuses every request - fail closed, not open.
 
-Registration (`POST /`) and `GET /entries` both need no authentication. Registration is
-deliberately open: it matches the FAIR Data Point reference implementation's own Index ping
-endpoint exactly, so anything already built to register with a reference-implementation Index - a
-real FDP's own periodic self-ping, `FDP-Index-Proxy` - can register here with zero changes. (The
-reference implementation itself relies on rate limiting rather than a key to bound abuse of that
-endpoint; this Index does not yet implement that - see `ARCHITECTURE.md`'s punch list.)
-`GET /entries` is open because it's a read of the same operational metadata that's already
+Everything else - registration (`POST /`) and `GET /entries` - needs no authentication.
+Registration is deliberately open: it matches the FAIR Data Point reference implementation's own
+Index ping endpoint exactly, so anything already built to register with a reference-implementation
+Index - a real FDP's own periodic self-ping, `FDP-Index-Proxy` - can register here with zero
+changes. (The reference implementation itself relies on rate limiting rather than a key to bound
+abuse of that endpoint; this Index does not yet implement that - see `ARCHITECTURE.md`'s punch
+list.) `GET /entries` is open because it's a read of the same operational metadata that's already
 queryable anonymously through the public SPARQL endpoint, just paginated and sorted for
 convenience.
 
@@ -43,7 +44,7 @@ curl "https://your-index.example/entries?limit=50&offset=0"
       "url": "https://fdp.example.org/catalog/1",
       "title": "Example Catalog",
       "type": "Catalog",
-      "status": "accept",
+      "status": "accepted",
       "consecutive_failures": 0,
       "last_checked": "2026-10-30T22:39:04.478792",
       "last_success": "2026-10-30T22:39:04.478792",
@@ -88,7 +89,7 @@ that's already fully described in a document it has in hand (a single file bundl
 resources together). Either way, every such resource ends up as its own entry, independently
 re-checked and independently prunable later. None of that shows up in the `204` itself - check
 `GET /entries` afterward to see what was actually registered, including anything discovered along
-the way, and each entry's own `warnings` if it came back `accept_with_warning`.
+the way, and each entry's own `warnings` if it came back `accepted_with_warning`.
 
 On failure:
 
@@ -101,24 +102,13 @@ On failure:
 | 204 | Registered cleanly (with or without QC warnings - check the entry's own `warnings` via `GET /entries`). |
 | 400 | `clientUrl` missing/not a URL, or registration was rejected - the fetch failed, the response was empty/unparseable, or `clientUrl` isn't actually described as a subject in the fetched graph. Nothing is stored in the rejection case. |
 
-## Re-check (ping) an entry
-
-```sh
-curl -X POST "https://your-index.example/entries/recheck" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"uri": "https://fdp.example.org/"}'
-```
-
-```json
-{"action": "kept"}
-```
-
-Runs the exact same pipeline as registration (including traversal) against the entry's stored
-`url`. `action` is `"kept"` or `"deleted"` - an entry is deleted outright once it's failed 3
-re-checks in a row, or it's been more than 7 days since its last success, whichever comes first.
-This is also what runs automatically on the deployment's daily cron job; this endpoint just lets
-you trigger it on demand for one entry.
+**Re-checking an entry is just registering it again.** There's no separate endpoint for it -
+re-POSTing an already-registered URL does exactly the same thing on success (fresh fetch, fresh
+store, failure count reset to 0) as it did the first time. The one difference from the deployment's
+daily automated recheck: a failed re-POST here leaves the existing entry completely untouched - no
+failure-count increment, no auto-delete. Only the scheduled cron recheck (`lean-fdp-index
+recheck-all`) advances that self-curation bookkeeping; this endpoint never does, on purpose - a
+rejection here doesn't accidentally move an entry closer to being pruned.
 
 ## Delete an entry
 
@@ -144,5 +134,4 @@ Every error response is `{"error": "<message>"}`. Common cases:
 | status | when |
 |---|---|
 | 400 | A required field is missing/invalid, `limit`/`offset` aren't valid, or `POST /` rejected the resource (see Register, above). |
-| 401 | Missing or wrong `Authorization` header on `/entries/recheck` or `/entries/delete`. |
-| 404 | `/entries/recheck` called with a `uri` that isn't registered. |
+| 401 | Missing or wrong `Authorization` header on `/entries/delete`. |

@@ -7,15 +7,22 @@ info:
     against the public, anonymous, read-only SPARQL endpoint (`/sparql` on the
     deployment's proxy; see the project README), not through this API.
 
-    `POST /` and `GET /entries` are both unauthenticated. `POST /` matches the FAIR
-    Data Point reference implementation's own Index ping endpoint exactly (same
-    request/response shape, same lack of an API key), so anything already built to
-    register with a reference-implementation Index - a real FDP's own self-ping,
-    `FDP-Index-Proxy` - can register here with zero changes. There is no separate
-    re-check endpoint: re-POSTing an already-registered URL to `/` does the same
-    thing. `/entries/delete` is the only route that requires a Bearer API key - the
-    one genuinely irreversible action, unlike register/ping/list, which are all safe
-    to repeat.
+    `POST /`, `GET /entries`, and `GET /failures` are all unauthenticated. `POST /`
+    matches the FAIR Data Point reference implementation's own Index ping endpoint
+    exactly (same request/response shape, same lack of an API key), so anything
+    already built to register with a reference-implementation Index - a real FDP's
+    own self-ping, `FDP-Index-Proxy` - can register here with zero changes. There is
+    no separate re-check endpoint: re-POSTing an already-registered URL to `/` does
+    the same thing. `/entries/delete` is the only route that requires a Bearer API
+    key - the one genuinely irreversible action, unlike register/ping/list, which
+    are all safe to repeat.
+
+    `POST /` is fire-and-forget: it validates `clientUrl` is well-formed, then
+    returns `204` immediately and does the actual fetch/QC/traversal in the
+    background - the response never carries a rejection reason, matching the
+    reference implementation's own ping (equally decoupled from its HTTP response).
+    Check `GET /entries` to see whether/how it landed, or `GET /failures` for why it
+    didn't.
   version: "0.5.0"
   license:
     name: See repository LICENSE
@@ -40,13 +47,18 @@ paths:
         expressible through this endpoint; use the CLI (`lean-fdp-index register <uri>
         <url>`) for that.
 
+        Fire-and-forget: only `clientUrl` being a well-formed http(s) URL is checked
+        before responding - the actual fetch/QC/traversal happens in the background
+        after the `204` is already sent, so a `204` means "accepted", not "succeeded".
+        Check `GET /entries` afterward to see what actually landed, and `GET /failures`
+        for why anything didn't - there is no rejection reason in this response at all.
+
         Also traverses: follows a small set of containment predicates for anything the
         fetched document points at but doesn't itself describe (e.g. a Catalog
         pointing at a Dataset it doesn't bundle), and splits out any other resource
         that's already fully described in a document in hand (a bundled multi-resource
         file). Each such discovered resource gets its own named graph and its own
-        registry entry too - not reported in this response (which has no body on
-        success, matching upstream), but visible afterward via `GET /entries`.
+        registry entry too.
 
         Also how you re-check an already-registered entry: re-POSTing the same
         `clientUrl` has an identical effect on success (fresh fetch, fresh store,
@@ -72,19 +84,60 @@ paths:
               clientUrl: "https://fdp.example.org/"
       responses:
         "204":
-          description: Accepted (with or without QC warnings) and registered. No response body.
-        "400":
           description: >
-            Missing/invalid `clientUrl`, or the registration itself was rejected (the
-            fetch failed, the response was empty/unparseable RDF, or `clientUrl` isn't
-            actually described as a subject in the fetched graph). Nothing is stored
-            in the rejection case.
+            `clientUrl` was well-formed and accepted for processing - not a claim that
+            it will succeed. Check GET /entries or GET /failures afterward. No response
+            body.
+        "400":
+          description: clientUrl is missing, not a string, or not a well-formed http(s) URL.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
-                error: "could not retrieve RDF from https://dead.example/: connection refused"
+                error: "'clientUrl' must be a http(s) URL"
+
+  /failures:
+    get:
+      tags: [entries]
+      summary: Recent registration/re-check rejections, newest first
+      description: >
+        Tails the rolling CSV failure log that every rejection - from any path (a
+        direct registration, a traversal-discovered sub-resource failing mid-crawl,
+        the scheduled recheck) - is appended to. The only way to see why a `POST /`
+        didn't land, since that endpoint's response never carries a reason.
+      parameters:
+        - name: limit
+          in: query
+          description: How many recent failures to return. Must be >= 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+      responses:
+        "200":
+          description: Up to `limit` most recent failures, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [url, date, reason]
+                  properties:
+                    url: { type: string, format: uri }
+                    date: { type: string, format: date-time }
+                    reason: { type: string }
+              example:
+                - url: "https://dead.example/"
+                  date: "2026-10-31T22:39:04.478792"
+                  reason: "could not retrieve RDF from https://dead.example/: connection refused"
+        "400":
+          description: limit is not a valid integer, or is less than 1.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /entries:
     get:

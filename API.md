@@ -20,15 +20,15 @@ Authorization: Bearer <your-api-key>
 The key is whatever `LEAN_FDP_INDEX_API_KEY` was set to on the server. If the server has no key
 configured at all, `/entries/delete` refuses every request - fail closed, not open.
 
-Everything else - registration (`POST /`) and `GET /entries` - needs no authentication.
-Registration is deliberately open: it matches the FAIR Data Point reference implementation's own
-Index ping endpoint exactly, so anything already built to register with a reference-implementation
-Index - a real FDP's own periodic self-ping, `FDP-Index-Proxy` - can register here with zero
-changes. (The reference implementation itself relies on rate limiting rather than a key to bound
-abuse of that endpoint; this Index does not yet implement that - see `ARCHITECTURE.md`'s punch
-list.) `GET /entries` is open because it's a read of the same operational metadata that's already
-queryable anonymously through the public SPARQL endpoint, just paginated and sorted for
-convenience.
+Everything else - registration (`POST /`), `GET /entries`, and `GET /failures` - needs no
+authentication. Registration is deliberately open: it matches the FAIR Data Point reference
+implementation's own Index ping endpoint exactly, so anything already built to register with a
+reference-implementation Index - a real FDP's own periodic self-ping, `FDP-Index-Proxy` - can
+register here with zero changes. (The reference implementation itself relies on rate limiting
+rather than a key to bound abuse of that endpoint; this Index does not yet implement that - see
+`ARCHITECTURE.md`'s punch list.) `GET /entries` and `GET /failures` are open because they're reads
+of operational metadata that's already queryable anonymously through the public SPARQL endpoint
+(entries, at least) - just paginated/sorted, or tailed, for convenience.
 
 ## List registered entries
 
@@ -87,28 +87,47 @@ registered `uri` rather than assuming it always equals the `clientUrl` you poste
 204 No Content
 ```
 
-That's the entire success response - no body, matching upstream exactly (its own harvesting is
-asynchronous, decoupled from the ping's HTTP response, so it has nothing to report synchronously
-either). Registering isn't just "fetch this one URL," though: the Index also **traverses** (follows
-a small, fixed set of containment links - the kind a FAIR Data Point reference-implementation uses
-to point from a Catalog to its Datasets, a Dataset to its Distributions and DataServices, and so on
-- for anything the document doesn't already describe in full) and **splits** out any other resource
+That's the entire success response - no body, matching upstream exactly. **This endpoint is
+fire-and-forget**: only `clientUrl` being a well-formed `http(s)` URL is checked before responding;
+the actual fetch/QC/traversal happens in a background thread *after* the `204` is already sent. So
+`204` means "accepted for processing," not "succeeded" - there is no way to learn the outcome from
+this response at all, matching upstream's own ping exactly (its own harvesting is equally decoupled
+from the ping's HTTP response).
+
+Registering isn't just "fetch this one URL," though: the Index also **traverses** (follows a small,
+fixed set of containment links - the kind a FAIR Data Point reference-implementation uses to point
+from a Catalog to its Datasets, a Dataset to its Distributions and DataServices, and so on - for
+anything the document doesn't already describe in full) and **splits** out any other resource
 that's already fully described in a document it has in hand (a single file bundling several
 resources together). Either way, every such resource ends up as its own entry, independently
-re-checked and independently prunable later. None of that shows up in the `204` itself - check
-`GET /entries` afterward to see what was actually registered, including anything discovered along
-the way, and each entry's own `warnings` if it came back `accepted_with_warning`.
+re-checked and independently prunable later.
 
-On failure:
+Check `GET /entries` afterward to see what actually landed - including anything discovered along
+the way, and each entry's own `warnings` if it came back `accepted_with_warning` - and
+`GET /failures` to see why anything didn't:
+
+```sh
+curl "https://your-index.example/failures?limit=20"
+```
 
 ```json
-{"error": "could not retrieve RDF from https://dead.example/: connection refused"}
+[
+  {
+    "url": "https://dead.example/",
+    "date": "2026-10-31T22:39:04.478792",
+    "reason": "could not retrieve RDF from https://dead.example/: connection refused"
+  }
+]
 ```
+
+Newest first, capped at `limit` (default 20). Every rejection from any path - direct registration,
+traversal-discovered sub-resource, the scheduled recheck - lands here, not just the ones that came
+through `POST /`.
 
 | status | meaning |
 |---|---|
-| 204 | Registered cleanly (with or without QC warnings - check the entry's own `warnings` via `GET /entries`). |
-| 400 | `clientUrl` missing/not a URL, or registration was rejected - the fetch failed, the response was empty/unparseable, or `clientUrl` isn't actually described as a subject in the fetched graph. Nothing is stored in the rejection case. |
+| 204 | `clientUrl` was well-formed and accepted for processing - not a claim that it will succeed. |
+| 400 | `clientUrl` is missing, not a string, or not a well-formed `http(s)` URL. |
 
 **Re-checking an entry is just registering it again.** There's no separate endpoint for it -
 re-POSTing an already-registered URL does exactly the same thing on success (fresh fetch, fresh
@@ -141,5 +160,5 @@ Every error response is `{"error": "<message>"}`. Common cases:
 
 | status | when |
 |---|---|
-| 400 | A required field is missing/invalid, `limit`/`offset` aren't valid, or `POST /` rejected the resource (see Register, above). |
+| 400 | A required field is missing/invalid, `limit`/`offset`/`sort`/`order` (on `/entries`) or `limit` (on `/failures`) aren't valid, or `clientUrl` isn't a well-formed `http(s)` URL (see Register, above). |
 | 401 | Missing or wrong `Authorization` header on `/entries/delete`. |

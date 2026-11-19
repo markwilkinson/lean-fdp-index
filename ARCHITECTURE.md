@@ -624,6 +624,40 @@ bottleneck the moment gunicorn's was raised. A reverse proxy/CDN in front of thi
 (Cloudflare, in the case that surfaced this) may have its own shorter timeout outside this
 project's control - not fixed here, flagged as a residual limit worth checking per-deployment.
 
+### 19. Registration is fire-and-forget; GET /failures is the only way to see why one didn't land
+
+Added 2026-10-31, after decision #18's fix surfaced a deeper problem live: raising gunicorn/nginx's
+timeouts helps, but any reverse proxy/CDN in front of the deployment (Cloudflare, in the case that
+found this) has its own timeout outside this project's control, and a registration slow enough to
+hit it looks like a failure to the caller even when the server finishes the work anyway (confirmed
+live: a `wp13` registration that got a Cloudflare 504 had, in fact, fully completed server-side -
+all 90 resources landed in the registry under the exact timestamp of the "failed" request). Chasing
+ever-larger timeout numbers across an unbounded chain of proxies doesn't fix this; not depending on
+any of them staying connected does.
+
+`POST /` now does only the trivial, instant check (`clientUrl` is a well-formed `http(s)` URL - no
+network I/O) synchronously and can still `400`. Once that passes, the real fetch/QC/traversal runs
+on a background thread (`threading.Thread(daemon=False)` - no task queue/broker, matching this
+project's minimal-footprint posture elsewhere) and the response is always `204` immediately,
+meaning "accepted," not "succeeded." This isn't a compromise against decision #13's reference-impl
+fidelity - it's completing it: the reference implementation's own ping is already documented as
+"asynchronous, decoupled from the ping's HTTP response" (see `receive_ping`'s docstring); this
+Index was the one doing something upstream never promised (synchronous rejection reporting).
+
+Real trade-off, not free: a registration in flight can be lost if the container is killed outright
+(`SIGKILL`, not a graceful restart - `daemon=False` means Python waits for it otherwise), and
+nothing auto-retries a registration that never made it into the registry at all (the scheduled
+cron recheck only revisits entries *already* registered). Accepted rather than solved with real
+task-queue infrastructure, since re-POSTing is free and idempotent - consistent with this project's
+existing risk posture (e.g. decision #8's harsh, best-effort pruning).
+
+Since the caller no longer gets a reason back in the response at all, `GET /failures` (tailing the
+existing rolling CSV failure log, decision #14 - nothing new to maintain) stops being a diagnostic
+nicety and becomes the only way to see why a registration didn't land. Surfaced on the admin UI as
+a "Recent Failures" button next to the preview-query buttons (decision #17) - same plain-text,
+click-and-see pattern, no new UI mechanism needed, per the user's own call on both the uptake method
+and the UI treatment.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

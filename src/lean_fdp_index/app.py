@@ -1,11 +1,12 @@
 import os
+import threading
 from pathlib import Path
 
 from flask import Flask, jsonify, request
 
+from . import failure_log
 from . import ingest as ingest_module
 from . import preview_queries, registry
-from .qc import Verdict
 
 _STATIC_DIR = Path(__file__).parent / "static"
 DEFAULT_PAGE_SIZE = 50
@@ -37,6 +38,19 @@ def create_app(store, api_key: str | None = None) -> Flask:
     def index():
         return (_STATIC_DIR / "index.html").read_text(), 200, {"Content-Type": "text/html"}
 
+    def _run_registration(client_url: str) -> None:
+        """Runs the real fetch/QC/traversal in the background, off the request
+        thread (decision #19). ingest() already handles all of its own success/
+        failure side effects (storing the graph, upserting the registry, logging
+        to the rolling failure CSV) regardless of who's watching its return value
+        - this wrapper exists only so a genuine bug (not a QC rejection, an actual
+        crash) still lands somewhere visible via GET /failures instead of vanishing
+        into a background thread nothing is watching."""
+        try:
+            ingest_module.ingest(client_url, client_url, store)
+        except Exception as ex:
+            failure_log.log_failure(client_url, f"unexpected error during background registration: {ex}")
+
     @app.post("/")
     def receive_ping():
         """Matches the FAIR Data Point reference implementation's own Index ping
@@ -51,22 +65,39 @@ def create_app(store, api_key: str | None = None) -> Flask:
         an already-registered entry: ingest() treats a repeat registration of the same
         URL identically to the first one (resets its failure count on success, same as
         a dedicated recheck would) - there is no separate recheck endpoint, for the
-        same one-way-to-do-things reason. The one thing a repeat POST here does NOT do
-        that the scheduled cron recheck does: advance the self-curation failure count
-        on REJECT. ingest() never touches an existing entry on failure, by design (see
-        _fetch_and_parse/run_qc's early returns) - only scheduler.recheck_entry, which
-        only the cron's recheck-all calls, does that bookkeeping."""
+        same one-way-to-do-things reason.
+
+        Decision #19: the actual fetch/QC/traversal runs in a background thread, not
+        on the request - 204 means "accepted", not "succeeded", matching upstream's
+        own documented behavior exactly (their harvesting is equally decoupled from
+        the ping's HTTP response). Only the trivial, instant check (clientUrl is a
+        well-formed http(s) URL - no network I/O) still happens synchronously and can
+        still 400. Check GET /entries to see whether/how it landed, or GET /failures
+        for why it didn't - there is no longer any reason in the response itself.
+        The one thing a repeat POST here does NOT do that the scheduled cron recheck
+        does: advance the self-curation failure count on REJECT. ingest() never
+        touches an existing entry on failure, by design (see _fetch_and_parse/run_qc's
+        early returns) - only scheduler.recheck_entry, which only the cron's
+        recheck-all calls, does that bookkeeping."""
         client_url = (request.get_json(silent=True) or {}).get("clientUrl")
         if not client_url or not isinstance(client_url, str) or not client_url.startswith(("http://", "https://")):
             return jsonify({"error": "'clientUrl' must be a http(s) URL"}), 400
 
-        result = ingest_module.ingest(client_url, client_url, store)
-
-        if result.error or result.report.verdict == Verdict.REJECT:
-            reason = result.error or result.report.reason
-            return jsonify({"error": reason}), 400
-
+        threading.Thread(target=_run_registration, args=(client_url,), daemon=False).start()
         return "", 204
+
+    @app.get("/failures")
+    def list_failures_route():
+        """Tails the rolling CSV failure log (decision #14) - every rejection from
+        any path, newest first. Became the only way to see a rejection reason at
+        all once registration went asynchronous (decision #19)."""
+        try:
+            limit = int(request.args.get("limit", 20))
+        except ValueError:
+            return jsonify({"error": "'limit' must be an integer"}), 400
+        if limit < 1:
+            return jsonify({"error": "'limit' must be >= 1"}), 400
+        return jsonify(failure_log.read_recent(limit))
 
     @app.get("/openapi.yaml")
     def openapi_spec():

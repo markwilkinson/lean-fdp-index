@@ -201,8 +201,8 @@
   <ul id="status-detail"></ul>
 </div>
 
-<div class="panel" id="preview-panel" style="display: none;">
-  <label>Preview - see what these configured queries find, right now</label>
+<div class="panel" id="preview-panel">
+  <label>Preview &amp; diagnostics - see what these queries find, right now</label>
   <div id="preview-buttons"></div>
   <pre id="preview-output"></pre>
 </div>
@@ -379,12 +379,13 @@ function renderTable(entries) {
 }
 
 async function pingEntry(uri) {
-  setStatus("Pinging " + uri + " ...", false);
   // Same POST / as registering a new URL - re-registering an already-known one is
   // the exact same operation (refreshes its data/title/type, resets its warnings) -
   // no separate recheck endpoint, no API key needed. On failure this intentionally
   // does nothing to the entry's failure count; only the scheduled cron recheck does
-  // that self-curation bookkeeping.
+  // that self-curation bookkeeping. Fire-and-forget (decision #19) - the actual
+  // fetch/QC runs in the background, so a 204 here means "submitted", not "done" -
+  // check Recent Failures (above) if it doesn't show updated shortly.
   const res = await fetch("/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -392,10 +393,10 @@ async function pingEntry(uri) {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    setStatus("Ping failed: " + (body.error || res.status), true);
+    setStatus("Ping rejected: " + (body.error || res.status), true);
     return;
   }
-  setStatus("Pinged " + uri, false);
+  setStatus("Submitted " + uri + " - see Recent Failures above if it doesn't update.", false);
   loadEntries(currentOffset);
 }
 
@@ -425,13 +426,13 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
   ev.preventDefault();
   const url = document.getElementById("register-url").value.trim();
   if (!url) return;
-  setStatus("Registering " + url + " ...", false);
   // POST / with {clientUrl} matches the FAIR Data Point reference implementation's
   // own Index ping endpoint exactly (no auth, 204 on success, no body) - see
-  // ARCHITECTURE.md decision #13. Any warnings on the new entry, and anything
-  // discovered via traversal/bundling, show up in the table itself once it reloads
-  // below, not in this status line - the reference-implementation-compatible
-  // endpoint has no body to report them in.
+  // ARCHITECTURE.md decision #13. Fire-and-forget (decision #19): the actual fetch/
+  // QC/traversal runs in the background, so 204 means "submitted", not "done" - the
+  // new entry (and any warnings, and anything traversal/bundling discovered) shows
+  // up in the table once it's actually finished, not in this status line. Check
+  // Recent Failures (above) if it doesn't show up.
   const res = await fetch("/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -439,10 +440,10 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    setStatus("Register failed: " + (body.error || res.status), true);
+    setStatus("Rejected: " + (body.error || res.status), true);
     return;
   }
-  setStatus("Registered " + url, false);
+  setStatus("Submitted " + url + " - see Recent Failures above if it doesn't appear below.", false);
   document.getElementById("register-url").value = "";
   loadEntries(0);
 });
@@ -450,24 +451,37 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
 document.getElementById("prev-page").addEventListener("click", () => loadEntries(currentOffset - PAGE_SIZE));
 document.getElementById("next-page").addEventListener("click", () => loadEntries(currentOffset + PAGE_SIZE));
 
-// Operator-configured SPARQL "preview" queries (preview_queries.py) - e.g. a VP's own
-// discovery queries, so a publisher can self-check what they actually find right after
-// registering. Panel stays hidden entirely when none are configured (the common case
-// for this generic project - nothing ERDERA-specific is baked in here).
-async function loadPreviewQueries() {
-  const res = await fetch("/preview-queries");
-  if (!res.ok) return;
-  const queries = await res.json();
-  if (queries.length === 0) return;
+// "Recent Failures" (decision #19 - registration is async now, so this is the only
+// place to see a rejection reason at all) and operator-configured SPARQL "preview"
+// queries (preview_queries.py, e.g. a VP's own discovery queries) share one panel -
+// both are "click a button, see plain text" with no fancier rendering needed.
+function addPreviewButton(label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", () => onClick(button));
+  document.getElementById("preview-buttons").appendChild(button);
+}
 
-  document.getElementById("preview-panel").style.display = "";
-  const container = document.getElementById("preview-buttons");
-  for (const q of queries) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = q.label;
-    button.addEventListener("click", () => runPreviewQuery(q.id, button));
-    container.appendChild(button);
+async function runFailures(button) {
+  const output = document.getElementById("preview-output");
+  button.disabled = true;
+  output.textContent = "Running " + button.textContent + " ...";
+  try {
+    const res = await fetch("/failures?limit=20");
+    const failures = await res.json();
+    if (!res.ok) {
+      output.textContent = "Error: " + (failures.error || res.status);
+    } else if (failures.length === 0) {
+      output.textContent = "(no failures logged)";
+    } else {
+      const rows = failures.map((f) => [f.url, f.date, f.reason].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      output.textContent = ["url,date,reason", ...rows].join("\n");
+    }
+  } catch (err) {
+    output.textContent = "Error: " + err;
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -486,6 +500,16 @@ async function runPreviewQuery(id, button) {
   }
 }
 
+async function loadPreviewQueries() {
+  const res = await fetch("/preview-queries");
+  if (!res.ok) return;
+  const queries = await res.json();
+  for (const q of queries) {
+    addPreviewButton(q.label, (button) => runPreviewQuery(q.id, button));
+  }
+}
+
+addPreviewButton("Recent Failures", runFailures);
 loadEntries(0);
 loadPreviewQueries();
 </script>

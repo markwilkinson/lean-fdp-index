@@ -3,12 +3,23 @@ from unittest.mock import Mock
 import pytest
 
 from lean_fdp_index.app import create_app
-from lean_fdp_index.qc import DataServiceCheck, QcReport, Verdict
+from lean_fdp_index.qc import QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
 
 
 @pytest.fixture
-def client():
+def client(mocker):
+    """Patches threading.Thread so POST /'s background registration (decision #19)
+    runs synchronously inline instead of on a real thread - keeps tests
+    deterministic (no sleeps/joins needed) while still exercising the real
+    Thread(...).start() call site, not bypassing it."""
+    def fake_thread(target, args=(), kwargs=None, daemon=None):
+        thread = Mock()
+        thread.start.side_effect = lambda: target(*args, **(kwargs or {}))
+        return thread
+
+    mocker.patch("lean_fdp_index.app.threading.Thread", side_effect=fake_thread)
+
     store = Mock()
     app = create_app(store, api_key="test-key")
     app.testing = True
@@ -60,15 +71,24 @@ def test_ping_accept_returns_204_with_empty_body(client, mocker):
     mock_ingest.assert_called_once_with("https://example.org/1", "https://example.org/1", mocker.ANY)
 
 
-def test_ping_accept_with_warning_also_returns_204(client, mocker):
-    """Warnings land on the registry entry itself (visible via GET /entries) - the
-    ping response has no body to report them in, matching upstream."""
-    report = QcReport(
-        verdict=Verdict.ACCEPT_WITH_WARNING,
-        reason="1 of 1 DataService(s) dead",
-        dataservice_checks=[DataServiceCheck("https://x/ds", [], "endpointURL", "https://x/ds", False, "HTTP 404")],
-        warnings=["DataService https://x/ds is dead: HTTP 404"],
-    )
+def test_ping_runs_registration_on_a_background_thread(client, mocker):
+    """Locks in the actual async mechanism (decision #19), not just the outcome -
+    the request thread must not be the one calling ingest()."""
+    mock_thread_cls = mocker.patch("lean_fdp_index.app.threading.Thread")
+    mocker.patch("lean_fdp_index.app.ingest_module.ingest")
+
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
+
+    assert r.status_code == 204
+    assert mock_thread_cls.call_args.kwargs["daemon"] is False
+    mock_thread_cls.return_value.start.assert_called_once()
+
+
+def test_ping_reject_still_returns_204_not_the_reason(client, mocker):
+    """Decision #19: the request thread never learns the outcome - a rejection
+    deep inside the background ingest() no longer surfaces here at all, only via
+    GET /failures."""
+    report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
     mocker.patch(
         "lean_fdp_index.app.ingest_module.ingest",
         return_value=Mock(error=None, report=report, discovered=[]),
@@ -80,20 +100,7 @@ def test_ping_accept_with_warning_also_returns_204(client, mocker):
     assert r.data == b""
 
 
-def test_ping_reject_returns_400_with_reason(client, mocker):
-    report = QcReport(verdict=Verdict.REJECT, reason="empty harvest")
-    mocker.patch(
-        "lean_fdp_index.app.ingest_module.ingest",
-        return_value=Mock(error=None, report=report, discovered=[]),
-    )
-
-    r = client.post("/", json={"clientUrl": "https://example.org/1"})
-
-    assert r.status_code == 400
-    assert r.get_json()["error"] == "empty harvest"
-
-
-def test_ping_fetch_error_returns_400_with_error(client, mocker):
+def test_ping_fetch_error_still_returns_204(client, mocker):
     mocker.patch(
         "lean_fdp_index.app.ingest_module.ingest",
         return_value=Mock(error="could not retrieve RDF: connection refused", report=None, discovered=[]),
@@ -101,8 +108,49 @@ def test_ping_fetch_error_returns_400_with_error(client, mocker):
 
     r = client.post("/", json={"clientUrl": "https://dead.example/"})
 
-    assert r.status_code == 400
-    assert r.get_json()["error"] == "could not retrieve RDF: connection refused"
+    assert r.status_code == 204
+
+
+def test_ping_background_crash_is_failure_logged(client, mocker):
+    """A genuine bug (not a QC rejection - ingest() raising) must still land
+    somewhere visible instead of vanishing into an unwatched background thread."""
+    mocker.patch("lean_fdp_index.app.ingest_module.ingest", side_effect=RuntimeError("boom"))
+    mock_log = mocker.patch("lean_fdp_index.app.failure_log.log_failure")
+
+    r = client.post("/", json={"clientUrl": "https://example.org/1"})
+
+    assert r.status_code == 204
+    mock_log.assert_called_once()
+    assert mock_log.call_args.args[0] == "https://example.org/1"
+    assert "boom" in mock_log.call_args.args[1]
+
+
+def test_list_failures_defaults_to_20(client, mocker):
+    mock_read = mocker.patch("lean_fdp_index.app.failure_log.read_recent", return_value=[])
+
+    r = client.get("/failures")
+
+    assert r.status_code == 200
+    assert r.get_json() == []
+    mock_read.assert_called_once_with(20)
+
+
+def test_list_failures_respects_limit(client, mocker):
+    mock_read = mocker.patch(
+        "lean_fdp_index.app.failure_log.read_recent",
+        return_value=[{"url": "https://x/1", "date": "2026-10-31T00:00:00", "reason": "dead"}],
+    )
+
+    r = client.get("/failures?limit=5")
+
+    assert r.status_code == 200
+    assert r.get_json() == [{"url": "https://x/1", "date": "2026-10-31T00:00:00", "reason": "dead"}]
+    mock_read.assert_called_once_with(5)
+
+
+def test_list_failures_rejects_bad_limit(client):
+    assert client.get("/failures?limit=notanumber").status_code == 400
+    assert client.get("/failures?limit=0").status_code == 400
 
 
 def test_index_page_serves_html(client):

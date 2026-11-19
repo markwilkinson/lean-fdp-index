@@ -56,6 +56,33 @@ def test_defaults_now_to_current_time_when_omitted(log_path):
     assert before <= logged_at <= after
 
 
+def test_read_recent_empty_when_file_missing(log_path):
+    assert failure_log.read_recent() == []
+
+
+def test_read_recent_returns_newest_first(log_path):
+    failure_log.log_failure("https://example.org/1", "first", NOW)
+    failure_log.log_failure("https://example.org/2", "second", NOW)
+    failure_log.log_failure("https://example.org/3", "third", NOW)
+
+    rows = failure_log.read_recent()
+
+    assert [r["url"] for r in rows] == [
+        "https://example.org/3", "https://example.org/2", "https://example.org/1",
+    ]
+    assert rows[0]["reason"] == "third"
+    assert rows[0]["date"] == NOW.isoformat()
+
+
+def test_read_recent_respects_limit(log_path):
+    for i in range(5):
+        failure_log.log_failure(f"https://example.org/{i}", f"reason {i}", NOW)
+
+    rows = failure_log.read_recent(limit=2)
+
+    assert [r["url"] for r in rows] == ["https://example.org/4", "https://example.org/3"]
+
+
 def test_write_failure_is_swallowed_not_raised(tmp_path, monkeypatch, capsys):
     # Point the log at a path whose parent can never be created (a file, not a dir).
     blocker = tmp_path / "not-a-directory"

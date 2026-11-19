@@ -36,3 +36,22 @@ def log_failure(url: str, reason: str, now: datetime.datetime | None = None) -> 
             writer.writerow([url, now.isoformat(), reason])
     except OSError as ex:
         print(f"warning: could not write failure log entry to {path}: {ex}", file=sys.stderr)
+
+
+def read_recent(limit: int = 20) -> list[dict]:
+    """Returns the most recent `limit` rows from the rolling failure log, newest
+    first. Became load-bearing (not just a diagnostic nicety) once registration
+    went asynchronous (decision #19) - a caller no longer gets a rejection reason
+    back in the HTTP response at all, so this is the only place to see why
+    something didn't land. Empty list if the log doesn't exist yet or can't be
+    read - nothing has failed yet is a normal state, not an error to report; same
+    best-effort posture as log_failure itself."""
+    path = Path(os.environ.get("LEAN_FDP_INDEX_FAILURE_LOG", DEFAULT_PATH))
+    if not path.exists():
+        return []
+    try:
+        with path.open(newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        return []
+    return list(reversed(rows[-limit:]))

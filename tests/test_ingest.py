@@ -68,6 +68,25 @@ def test_accept_path_loads_into_store(mocker):
     assert called_uris == ["https://example.org/catalog/1", "https://example.org/service/1"]
 
 
+def test_description_is_extracted_and_passed_to_registry(mocker):
+    turtle = TURTLE.replace(
+        'dct:title "Test Catalog" ;',
+        'dct:title "Test Catalog" ;\n    dct:description "A catalog of example data." ;',
+    )
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(turtle, "turtle"))
+    store = _mock_store()
+    mock_upsert = mocker.patch("lean_fdp_index.ingest.registry.upsert_on_success")
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert result.description == "A catalog of example data."
+    mock_upsert.assert_any_call(
+        store, "https://example.org/catalog/1", "https://example.org/catalog/1",
+        mocker.ANY, mocker.ANY, title="Test Catalog", resource_type="Catalog",
+        description="A catalog of example data.",
+    )
+
+
 def test_isdefinedby_fallback_resolves_identity_and_warns(mocker):
     mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(ISDEFINEDBY_TURTLE, "turtle"))
     store = _mock_store()

@@ -19,6 +19,7 @@ def _entry_to_dict(entry: registry.RegistryEntry) -> dict:
         "url": entry.url,
         "title": entry.title,
         "type": entry.resource_type,
+        "description": entry.description,
         "status": entry.status,
         "consecutive_failures": entry.consecutive_failures,
         "last_checked": entry.last_checked.isoformat() if entry.last_checked else None,
@@ -148,13 +149,14 @@ def create_app(store, api_key: str | None = None) -> Flask:
 
         sort = request.args.get("sort", "title")
         order = request.args.get("order", "asc")
+        q = request.args.get("q") or None
         try:
-            entries = registry.list_entries(store, limit=limit, offset=offset, sort=sort, order=order)
+            entries = registry.list_entries(store, limit=limit, offset=offset, sort=sort, order=order, q=q)
         except ValueError as ex:
             return jsonify({"error": str(ex)}), 400
         return jsonify({
             "entries": [_entry_to_dict(e) for e in entries],
-            "total": registry.count_entries(store),
+            "total": registry.count_entries(store, q=q),
             "limit": limit,
             "offset": offset,
         })

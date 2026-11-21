@@ -43,6 +43,7 @@ curl "https://your-index.example/entries?limit=50&offset=0"
       "uri": "https://fdp.example.org/catalog/1",
       "url": "https://fdp.example.org/catalog/1",
       "title": "Example Catalog",
+      "description": "An example DCAT Catalog used for documentation purposes.",
       "type": "Catalog",
       "status": "accepted",
       "consecutive_failures": 0,
@@ -60,7 +61,10 @@ curl "https://your-index.example/entries?limit=50&offset=0"
 `total` is the overall count, not just this page - use it with `limit`/`offset` to page through
 everything. Sorted by title (case-insensitive, falling back to the URI for entries with no title)
 by default; pass `sort=type` to sort by resource type instead (title is always the secondary key),
-and `order=desc` to reverse either one.
+and `order=desc` to reverse either one. Pass `q=<keyword>` to restrict to entries whose cached
+title or description contains it (case-insensitive substring, matching either still only returns
+the entry once) - the admin UI's search box is exactly this parameter, rendered with the same
+table/pager as the unfiltered listing.
 
 ## Register a resource
 

@@ -23,7 +23,7 @@ info:
     reference implementation's own ping (equally decoupled from its HTTP response).
     Check `GET /entries` to see whether/how it landed, or `GET /failures` for why it
     didn't.
-  version: "0.6.0"
+  version: "0.7.0"
   license:
     name: See repository LICENSE
 servers:
@@ -175,6 +175,14 @@ paths:
             type: string
             enum: [asc, desc]
             default: asc
+        - name: q
+          in: query
+          description: >
+            Case-insensitive substring search against each entry's cached title or
+            description (an entry matching in either still only appears once). Omit for
+            the unfiltered listing.
+          schema:
+            type: string
       responses:
         "200":
           description: A page of registered entries.
@@ -293,6 +301,12 @@ components:
           type: string
           nullable: true
           description: The resource's own dcterms:title, cached at ingest time.
+        description:
+          type: string
+          nullable: true
+          description: >
+            The resource's own dcterms:description, cached at ingest time. Searched
+            alongside title by GET /entries?q=....
         type:
           type: string
           nullable: true

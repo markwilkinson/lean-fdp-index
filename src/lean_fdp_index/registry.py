@@ -14,6 +14,7 @@ class RegistryEntry:
     url: str
     title: str | None = None
     resource_type: str | None = None
+    description: str | None = None
     status: str = "accepted"
     consecutive_failures: int = 0
     last_checked: datetime.datetime | None = None
@@ -34,6 +35,8 @@ def entry_to_graph(entry: RegistryEntry) -> rdflib.Graph:
         g.add((subj, LEAN.title, rdflib.Literal(entry.title)))
     if entry.resource_type:
         g.add((subj, LEAN.resourceType, rdflib.Literal(entry.resource_type)))
+    if entry.description:
+        g.add((subj, LEAN.description, rdflib.Literal(entry.description)))
     g.add((subj, LEAN.status, rdflib.Literal(entry.status)))
     g.add((subj, LEAN.consecutiveFailures, rdflib.Literal(entry.consecutive_failures)))
     if entry.last_checked is not None:
@@ -84,6 +87,8 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
             fields["title"] = val
         elif pred == str(LEAN.resourceType):
             fields["resource_type"] = val
+        elif pred == str(LEAN.description):
+            fields["description"] = val
         elif pred == str(LEAN.status):
             fields["status"] = val
         elif pred == str(LEAN.consecutiveFailures):
@@ -98,12 +103,43 @@ def get_entry(store, uri: str) -> RegistryEntry | None:
     return RegistryEntry(**fields)
 
 
-def count_entries(store) -> int:
-    """Total number of registered entries - lets a paginated listing show "N of M" /
-    disable its Next button without fetching every entry just to len() them."""
+def _escape_sparql_literal(s: str) -> str:
+    """Minimal escaping for embedding free-text search input in a SPARQL string
+    literal - this one value (unlike `uri` elsewhere in this file) is genuinely
+    arbitrary, unauthenticated end-user input (GET /entries?q=...), not something
+    the registry itself produced, so it needs real escaping rather than the bare
+    interpolation used for our own URIs."""
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _search_clause(q: str | None) -> str:
+    """Case-insensitive substring match against title OR description - an entry
+    matching in both still only ever appears once, since this filters which rows
+    exist rather than unioning one row per matching field."""
+    if not q:
+        return ""
+    escaped = _escape_sparql_literal(q)
+    return f"""
+        OPTIONAL {{ ?uri lean:description ?description }}
+        FILTER(
+            CONTAINS(LCASE(STR(COALESCE(?title, ""))), LCASE("{escaped}")) ||
+            CONTAINS(LCASE(STR(COALESCE(?description, ""))), LCASE("{escaped}"))
+        )
+    """
+
+
+def count_entries(store, q: str | None = None) -> int:
+    """Total number of registered entries (optionally matching a keyword search) -
+    lets a paginated listing show "N of M" / disable its Next button without
+    fetching every entry just to len() them."""
     result = store.sparql_select(f"""
+    PREFIX lean: <{LEAN}>
     SELECT (COUNT(DISTINCT ?uri) AS ?count) WHERE {{
-        GRAPH <{REGISTRY_GRAPH}> {{ ?uri <{LEAN.registeredUrl}> ?url }}
+        GRAPH <{REGISTRY_GRAPH}> {{
+            ?uri lean:registeredUrl ?url .
+            OPTIONAL {{ ?uri lean:title ?title }}
+            {_search_clause(q)}
+        }}
     }}
     """)
     bindings = result["results"]["bindings"]
@@ -120,7 +156,8 @@ _SORT_KEYS = {
 
 
 def list_entries(
-    store, limit: int | None = None, offset: int = 0, sort: str = "title", order: str = "asc"
+    store, limit: int | None = None, offset: int = 0, sort: str = "title", order: str = "asc",
+    q: str | None = None,
 ) -> list[RegistryEntry]:
     """Registered entries, sorted and optionally paged. The sort/page happens in SPARQL,
     against the registry graph alone, so it stays cheap even at several hundred entries -
@@ -130,6 +167,11 @@ def list_entries(
     with no cached title) or "type" (case-insensitive, falling back to empty so untyped
     entries sort first) - title is always the secondary key, so a "type" sort still
     groups consistently within each type. `order` is "asc" or "desc".
+
+    `q`, if given, restricts to entries whose cached title or description contains it
+    (case-insensitive substring) - the same sort/page machinery applies to the filtered
+    set, so the admin UI can render search results with the exact same code path as the
+    unfiltered listing.
 
     Virtuoso gotcha: ORDER BY an inline expression (e.g. `ORDER BY LCASE(STR(...))`)
     silently sorts wrong - the expression must be bound to a projected variable first and
@@ -151,6 +193,7 @@ def list_entries(
             ?uri lean:registeredUrl ?url .
             OPTIONAL {{ ?uri lean:title ?title }}
             OPTIONAL {{ ?uri lean:resourceType ?type }}
+            {_search_clause(q)}
         }}
     }}
     ORDER BY {order_expr} ?titlekey
@@ -170,19 +213,21 @@ def upsert_on_success(
     now: datetime.datetime,
     title: str | None = None,
     resource_type: str | None = None,
+    description: str | None = None,
 ) -> RegistryEntry:
     """Called whenever an ingest succeeds (accept or accept_with_warning) - by the fresh-
     registration endpoint and by a re-check alike. Always resets the failure streak, since a
     successful ingest is by definition not a failure.
 
-    `title`/`resource_type` are cached here purely so the listing UI can sort/page and
-    show a Type column without a second, cross-graph query per entry (see list_entries) -
-    neither is itself operational state."""
+    `title`/`resource_type`/`description` are cached here purely so the listing UI can
+    sort/page/search and show a Type column without a second, cross-graph query per entry
+    (see list_entries) - none of them is itself operational state."""
     entry = RegistryEntry(
         uri=uri,
         url=url,
         title=title,
         resource_type=resource_type,
+        description=description,
         status=report.verdict.value,
         consecutive_failures=0,
         last_checked=now,

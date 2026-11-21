@@ -52,7 +52,7 @@
   /* Operator-supplied (LEAN_FDP_INDEX_LOGO_URL, decision #20) - empty/absent by
      default in this generic project, so this rule only ever matters when a deployer
      has actually configured one. */
-  .project-logo { max-height: 2.4rem; max-width: 14rem; }
+  .project-logo { max-height: 2.6rem; max-width: 14rem; } /* ~= h1's own rendered line height (1.7rem * 1.5 line-height) */
   #ack-block:empty { display: none; }
   #ack-block {
     margin-top: 2rem;
@@ -125,13 +125,17 @@
   button:hover { transform: translateY(-1px); box-shadow: 0 12px 18px -10px rgba(35, 45, 60, .5), var(--lift); }
   button:active { transform: translateY(1px); box-shadow: var(--well); }
   button:disabled { opacity: 0.4; cursor: default; transform: none; box-shadow: none; }
+  /* Toggled-open state for the Preview/Diagnostics buttons - stays visually "pressed"
+     while its output is showing, not just during the fetch (that's :disabled, above). */
+  #preview-buttons button.active { background-image: var(--gloss-jade); color: #0E3A2E; box-shadow: var(--well); }
   button[type="submit"], #register-form button {
     background-image: var(--gloss-jade);
     color: #0E3A2E;
   }
   button[data-action="delete"] { color: var(--coral); }
-  #register-form, #key-form { display: flex; gap: 0.6rem; align-items: center; }
-  #register-url, #api-key {
+  #register-form, #key-form, #search-form { display: flex; gap: 0.6rem; align-items: center; }
+  #search-form { margin-bottom: 1rem; }
+  #register-url, #api-key, #search-query {
     flex: 1;
     max-width: 32rem;
     padding: 0.55rem 0.9rem;
@@ -142,7 +146,7 @@
     font-size: 0.9rem;
     outline: none;
   }
-  #register-url:focus, #api-key:focus { box-shadow: var(--well), 0 0 0 3px rgba(42, 122, 98, .4); }
+  #register-url:focus, #api-key:focus, #search-query:focus { box-shadow: var(--well), 0 0 0 3px rgba(42, 122, 98, .4); }
   #status { font-size: 0.9rem; min-height: 1.2em; font-weight: 500; margin-top: 0.8rem; }
   #status.error { color: var(--coral); }
   #status.ok { color: var(--jade-ink); }
@@ -214,6 +218,10 @@
 </div>
 
 <div class="panel">
+<form id="search-form">
+  <input id="search-query" type="text" placeholder="Search titles and descriptions...">
+  <button type="submit">Search</button>
+</form>
 <div class="table-scroll">
 <table id="entries">
   <colgroup>
@@ -257,6 +265,7 @@ const PAGE_SIZE = 50;
 let currentOffset = 0;
 let currentSort = "title";
 let currentOrder = "asc";
+let currentQuery = "";
 
 function apiKey() {
   return localStorage.getItem(KEY_STORAGE) || "";
@@ -310,8 +319,9 @@ function formatTimestamp(iso) {
 
 async function loadEntries(offset) {
   currentOffset = Math.max(0, offset || 0);
+  const q = currentQuery ? `&q=${encodeURIComponent(currentQuery)}` : "";
   const res = await fetch(
-    `/entries?limit=${PAGE_SIZE}&offset=${currentOffset}&sort=${currentSort}&order=${currentOrder}`
+    `/entries?limit=${PAGE_SIZE}&offset=${currentOffset}&sort=${currentSort}&order=${currentOrder}${q}`
   );
   if (!res.ok) {
     setStatus("Failed to load entries: HTTP " + res.status, true);
@@ -452,33 +462,53 @@ document.getElementById("register-form").addEventListener("submit", async (ev) =
 document.getElementById("prev-page").addEventListener("click", () => loadEntries(currentOffset - PAGE_SIZE));
 document.getElementById("next-page").addEventListener("click", () => loadEntries(currentOffset + PAGE_SIZE));
 
+document.getElementById("search-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  currentQuery = document.getElementById("search-query").value.trim();
+  loadEntries(0);
+});
+
+// Clicking the project's own brand block is "display all" / return home - standard
+// behavior, and the only way back to the unfiltered listing once a search is active.
+document.querySelector(".brand").style.cursor = "pointer";
+document.querySelector(".brand").addEventListener("click", () => {
+  currentQuery = "";
+  document.getElementById("search-query").value = "";
+  loadEntries(0);
+});
+
 // "Recent Failures" (decision #19 - registration is async now, so this is the only
 // place to see a rejection reason at all) and operator-configured SPARQL "preview"
 // queries (preview_queries.py, e.g. a VP's own discovery queries) share one panel -
-// both are "click a button, see plain text" with no fancier rendering needed.
-function addPreviewButton(label, onClick) {
+// both are "click a button, see plain text" with no fancier rendering needed. Buttons
+// toggle: clicking the already-open one closes it; clicking another switches to it.
+let activePreviewButton = null;
+
+function addPreviewButton(label, fetchContent) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = label;
-  button.addEventListener("click", () => onClick(button));
+  button.addEventListener("click", () => togglePreview(button, fetchContent));
   document.getElementById("preview-buttons").appendChild(button);
 }
 
-async function runFailures(button) {
+async function togglePreview(button, fetchContent) {
   const output = document.getElementById("preview-output");
+  if (activePreviewButton === button) {
+    button.classList.remove("active");
+    activePreviewButton = null;
+    output.textContent = "";
+    return;
+  }
+  if (activePreviewButton) {
+    activePreviewButton.classList.remove("active");
+  }
+  activePreviewButton = button;
+  button.classList.add("active");
   button.disabled = true;
   output.textContent = "Running " + button.textContent + " ...";
   try {
-    const res = await fetch("/failures?limit=20");
-    const failures = await res.json();
-    if (!res.ok) {
-      output.textContent = "Error: " + (failures.error || res.status);
-    } else if (failures.length === 0) {
-      output.textContent = "(no failures logged)";
-    } else {
-      const rows = failures.map((f) => [f.url, f.date, f.reason].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
-      output.textContent = ["url,date,reason", ...rows].join("\n");
-    }
+    output.textContent = await fetchContent();
   } catch (err) {
     output.textContent = "Error: " + err;
   } finally {
@@ -486,19 +516,19 @@ async function runFailures(button) {
   }
 }
 
-async function runPreviewQuery(id, button) {
-  const output = document.getElementById("preview-output");
-  button.disabled = true;
-  output.textContent = "Running " + button.textContent + " ...";
-  try {
-    const res = await fetch(`/preview-queries/${encodeURIComponent(id)}/run`);
-    const text = await res.text();
-    output.textContent = res.ok ? text : "Error: " + text;
-  } catch (err) {
-    output.textContent = "Error: " + err;
-  } finally {
-    button.disabled = false;
-  }
+async function fetchFailuresText() {
+  const res = await fetch("/failures?limit=20");
+  const failures = await res.json();
+  if (!res.ok) return "Error: " + (failures.error || res.status);
+  if (failures.length === 0) return "(no failures logged)";
+  const rows = failures.map((f) => [f.url, f.date, f.reason].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  return ["url,date,reason", ...rows].join("\n");
+}
+
+async function fetchPreviewQueryText(id) {
+  const res = await fetch(`/preview-queries/${encodeURIComponent(id)}/run`);
+  const text = await res.text();
+  return res.ok ? text : "Error: " + text;
 }
 
 async function loadPreviewQueries() {
@@ -506,11 +536,11 @@ async function loadPreviewQueries() {
   if (!res.ok) return;
   const queries = await res.json();
   for (const q of queries) {
-    addPreviewButton(q.label, (button) => runPreviewQuery(q.id, button));
+    addPreviewButton(q.label, () => fetchPreviewQueryText(q.id));
   }
 }
 
-addPreviewButton("Recent Failures", runFailures);
+addPreviewButton("Recent Failures", fetchFailuresText);
 loadEntries(0);
 loadPreviewQueries();
 </script>

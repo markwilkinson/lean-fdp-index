@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [0.7.0] - 2026-11-21
+
+### Added
+- Keyword search (decision #21): `GET /entries?q=<keyword>` restricts the listing to
+  entries whose cached title or description contains it (case-insensitive substring,
+  matching both still only returns an entry once). The admin UI's new search box
+  renders results through the exact same table/pager as the unfiltered listing - no
+  second view to keep in sync. Clicking the project's own brand block clears an active
+  search and returns to the full listing (standard "click the logo to go home").
+  Required caching `dcterms:description` at ingest time, same mechanism as title/type.
+
+### Changed
+- Admin UI: the Preview/Diagnostics buttons (decision #17/#19) now toggle - clicking an
+  already-open one closes it, with a visual "active" state while its output is showing,
+  rather than only ever opening and overwriting.
+- Admin UI: an operator-configured project logo (decision #20) now matches the height
+  of the project's own brand text rather than looking undersized next to it.
+
 ## [0.6.0] - 2026-11-21
 
 ### Added

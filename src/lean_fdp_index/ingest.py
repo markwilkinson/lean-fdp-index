@@ -45,6 +45,7 @@ class EntityResult:
     verdict: qc.Verdict
     title: str | None = None
     resource_type: str | None = None
+    description: str | None = None
     reason: str = ""
     warnings: list[str] = field(default_factory=list)
 
@@ -63,6 +64,7 @@ class IngestResult:
     triples_normalized: int = 0
     title: str | None = None
     resource_type: str | None = None
+    description: str | None = None
     discovered: list[EntityResult] = field(default_factory=list)
 
 
@@ -85,6 +87,14 @@ def _title_of(graph: rdflib.Graph, uri: str) -> str | None:
     return str(title_obj) if title_obj is not None else None
 
 
+def _description_of(graph: rdflib.Graph, uri: str) -> str | None:
+    """Cached alongside title/resource_type for the same reason - the admin UI's
+    keyword search matches title and description without re-fetching/re-parsing
+    anything, same as the Type column."""
+    description_obj = graph.value(rdflib.URIRef(uri), DCTERMS.description)
+    return str(description_obj) if description_obj is not None else None
+
+
 def _split_bundled_entities(
     graph: rdflib.Graph, root_uri: str, url: str, store, now: datetime.datetime
 ) -> list[EntityResult]:
@@ -100,6 +110,7 @@ def _split_bundled_entities(
         entity_uri = str(entity)
         entity_title = _title_of(entity_graph, entity_uri)
         entity_type = _type_of(entity_graph, entity_uri)
+        entity_description = _description_of(entity_graph, entity_uri)
         normalize.inject_is_defined_by(entity_graph, entity_uri, url)
         store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
         report = qc.QcReport(
@@ -108,11 +119,13 @@ def _split_bundled_entities(
             triple_count=len(entity_graph),
         )
         registry.upsert_on_success(
-            store, entity_uri, url, report, now, title=entity_title, resource_type=entity_type
+            store, entity_uri, url, report, now,
+            title=entity_title, resource_type=entity_type, description=entity_description,
         )
         results.append(
             EntityResult(
-                uri=entity_uri, url=url, verdict=report.verdict, title=entity_title, resource_type=entity_type
+                uri=entity_uri, url=url, verdict=report.verdict,
+                title=entity_title, resource_type=entity_type, description=entity_description,
             )
         )
     return results
@@ -175,11 +188,14 @@ def ingest(
 
     title = _title_of(graph, uri)
     resource_type = _type_of(graph, uri)
+    description = _description_of(graph, uri)
 
     report = qc.run_qc(graph, uri, url_checker, beacon_checker)
     if report.verdict == qc.Verdict.REJECT:
         failure_log.log_failure(url, report.reason, now)
-        return IngestResult(verdict=report.verdict, report=report, title=title, resource_type=resource_type)
+        return IngestResult(
+            verdict=report.verdict, report=report, title=title, resource_type=resource_type, description=description
+        )
 
     if resolved_via_isdefinedby:
         report.warnings.append(
@@ -208,7 +224,9 @@ def ingest(
 
     turtle = graph.serialize(format="turtle")
     store.put_graph(uri, turtle)
-    registry.upsert_on_success(store, uri, url, report, now, title=title, resource_type=resource_type)
+    registry.upsert_on_success(
+        store, uri, url, report, now, title=title, resource_type=resource_type, description=description
+    )
 
     discovered = _split_bundled_entities(graph, uri, url, store, now)
 
@@ -226,6 +244,7 @@ def ingest(
                 verdict=child_result.verdict,
                 title=child_result.title,
                 resource_type=child_result.resource_type,
+                description=child_result.description,
                 reason=child_result.error or (child_result.report.reason if child_result.report else ""),
                 warnings=child_result.report.warnings if child_result.report else [],
             )
@@ -238,5 +257,6 @@ def ingest(
         triples_normalized=added,
         title=title,
         resource_type=resource_type,
+        description=description,
         discovered=discovered,
     )

@@ -25,7 +25,7 @@ COPY pyproject.toml ./
 COPY src/ ./src/
 RUN pip install --no-cache-dir ".[deploy]"
 
-ARG LEAN_FDP_INDEX_VERSION=0.6.0
+ARG LEAN_FDP_INDEX_VERSION=0.7.0
 LABEL org.opencontainers.image.title="lean-fdp-index" \
       org.opencontainers.image.version="${LEAN_FDP_INDEX_VERSION}" \
       org.opencontainers.image.description="Lean FDP Index: minimal, SPARQL-only FAIR Data Point Index"

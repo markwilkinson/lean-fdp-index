@@ -48,6 +48,26 @@ def test_entry_to_graph_omits_title_when_unset():
     assert not list(g.objects(subj, registry.LEAN.title))
 
 
+def test_entry_to_graph_includes_description_when_set():
+    entry = registry.RegistryEntry(
+        uri="https://example.org/1", url="https://example.org/1.ttl", description="A test FDP."
+    )
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert (subj, registry.LEAN.description, rdflib.Literal("A test FDP.")) in g
+
+
+def test_entry_to_graph_omits_description_when_unset():
+    entry = registry.RegistryEntry(uri="https://example.org/1", url="https://example.org/1.ttl")
+
+    g = registry.entry_to_graph(entry)
+
+    subj = next(iter(g.subjects()))
+    assert not list(g.objects(subj, registry.LEAN.description))
+
+
 def test_entry_to_graph_includes_resource_type_when_set():
     entry = registry.RegistryEntry(
         uri="https://example.org/1", url="https://example.org/1.ttl", resource_type="Dataset"
@@ -114,6 +134,7 @@ def test_get_entry_reconstructs_all_fields():
         _binding(p=str(registry.LEAN.registeredUrl), o="https://example.org/1.ttl"),
         _binding(p=str(registry.LEAN.title), o="Example Catalog"),
         _binding(p=str(registry.LEAN.resourceType), o="Catalog"),
+        _binding(p=str(registry.LEAN.description), o="A catalog of example data."),
         _binding(p=str(registry.LEAN.status), o="accepted_with_warning"),
         _binding(p=str(registry.LEAN.consecutiveFailures), o="2"),
         _binding(p=str(registry.LEAN.lastChecked), o=NOW.isoformat()),
@@ -127,6 +148,7 @@ def test_get_entry_reconstructs_all_fields():
     assert entry.url == "https://example.org/1.ttl"
     assert entry.title == "Example Catalog"
     assert entry.resource_type == "Catalog"
+    assert entry.description == "A catalog of example data."
     assert entry.status == "accepted_with_warning"
     assert entry.consecutive_failures == 2
     assert entry.last_checked == NOW
@@ -213,6 +235,52 @@ def test_count_entries_returns_zero_when_no_binding():
     assert registry.count_entries(store) == 0
 
 
+def test_list_entries_no_search_clause_by_default(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store)
+
+    query = store.sparql_select.call_args.args[0]
+    assert "FILTER" not in query
+
+
+def test_list_entries_search_matches_title_or_description(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store, q="beacon")
+
+    query = store.sparql_select.call_args.args[0]
+    assert 'CONTAINS(LCASE(STR(COALESCE(?title, "")))' in query
+    assert 'CONTAINS(LCASE(STR(COALESCE(?description, "")))' in query
+    assert 'LCASE("beacon")' in query
+    assert "lean:description ?description" in query
+
+
+def test_list_entries_escapes_search_input(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([])
+    mocker.patch("lean_fdp_index.registry.get_entry")
+
+    registry.list_entries(store, q='a"b\\c')
+
+    query = store.sparql_select.call_args.args[0]
+    assert '"a\\"b\\\\c"' in query
+
+
+def test_count_entries_applies_same_search_filter(mocker):
+    store = Mock()
+    store.sparql_select.return_value = _sparql_results([_binding(count="3")])
+
+    assert registry.count_entries(store, q="beacon") == 3
+    query = store.sparql_select.call_args.args[0]
+    assert "FILTER" in query
+    assert 'LCASE("beacon")' in query
+
+
 def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
     store = Mock()
     mock_upsert = mocker.patch("lean_fdp_index.registry.upsert_entry")
@@ -226,6 +294,7 @@ def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
         NOW,
         title="My Catalog",
         resource_type="Catalog",
+        description="A test catalog.",
     )
 
     assert entry.consecutive_failures == 0
@@ -234,4 +303,5 @@ def test_upsert_on_success_resets_failure_streak_and_upserts(mocker):
     assert entry.warnings == ["w"]
     assert entry.resource_type == "Catalog"
     assert entry.title == "My Catalog"
+    assert entry.description == "A test catalog."
     mock_upsert.assert_called_once_with(store, entry)

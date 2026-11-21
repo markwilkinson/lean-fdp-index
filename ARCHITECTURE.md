@@ -688,6 +688,27 @@ Footer HTML is injected verbatim, not sanitized - it's operator-authored content
 deployer fully controls, same trust level as their own preview-queries.json SPARQL text,
 not end-user input.
 
+### 21. Keyword search reuses GET /entries rather than a separate endpoint/view
+
+Added 2026-11-21, user request: a homepage keyword search over title and description,
+with search results rendered through "exactly the same display used for the default
+all." `GET /entries` gained an optional `q` param (case-insensitive substring match
+against cached title OR description - an entry matching in both still only returns
+once, not twice) rather than adding a second route - the admin UI's search box just
+sets the same `currentQuery` state that drives the existing fetch/render path, so
+there is no second table/pager implementation to keep in sync with the first.
+
+Required caching `dcterms:description` at ingest time, same mechanism and same
+reasoning as title/resource_type (decision #7) - one more field threaded through
+`ingest.py`'s `_description_of()` → `registry.upsert_on_success()` → `RegistryEntry`.
+`q` is the first genuinely free-text, unauthenticated input interpolated into a SPARQL
+query in this codebase (every other interpolated value - `uri`, sort keys - originates
+from the registry's own data, not arbitrary end-user text) - escaped via
+`_escape_sparql_literal()` before embedding, unlike those other call sites.
+
+"Display all" (clearing an active search) is the project's own brand block (mark +
+title) - standard "click the logo to go home" behavior, not a separate button.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

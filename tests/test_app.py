@@ -248,7 +248,7 @@ def test_list_entries_returns_page_envelope_with_total(client, mocker):
     assert body["entries"][0]["type"] == "Catalog"
     assert body["entries"][1]["title"] is None
     assert body["entries"][1]["type"] is None
-    mock_list.assert_called_once_with(mocker.ANY, limit=2, offset=10, sort="title", order="asc")
+    mock_list.assert_called_once_with(mocker.ANY, limit=2, offset=10, sort="title", order="asc", q=None)
 
 
 def test_list_entries_defaults_to_first_page(client, mocker):
@@ -274,7 +274,28 @@ def test_list_entries_passes_sort_and_order_through(client, mocker):
     r = client.get("/entries?sort=type&order=desc")
 
     assert r.status_code == 200
-    mock_list.assert_called_once_with(mocker.ANY, limit=50, offset=0, sort="type", order="desc")
+    mock_list.assert_called_once_with(mocker.ANY, limit=50, offset=0, sort="type", order="desc", q=None)
+
+
+def test_list_entries_passes_search_query_through(client, mocker):
+    mock_list = mocker.patch("lean_fdp_index.app.registry.list_entries", return_value=[])
+    mock_count = mocker.patch("lean_fdp_index.app.registry.count_entries", return_value=0)
+
+    r = client.get("/entries?q=beacon")
+
+    assert r.status_code == 200
+    mock_list.assert_called_once_with(mocker.ANY, limit=50, offset=0, sort="title", order="asc", q="beacon")
+    mock_count.assert_called_once_with(mocker.ANY, q="beacon")
+
+
+def test_list_entries_blank_query_is_treated_as_no_search(client, mocker):
+    mock_list = mocker.patch("lean_fdp_index.app.registry.list_entries", return_value=[])
+    mocker.patch("lean_fdp_index.app.registry.count_entries", return_value=0)
+
+    r = client.get("/entries?q=")
+
+    assert r.status_code == 200
+    mock_list.assert_called_once_with(mocker.ANY, limit=50, offset=0, sort="title", order="asc", q=None)
 
 
 def test_preview_queries_empty_by_default(client):

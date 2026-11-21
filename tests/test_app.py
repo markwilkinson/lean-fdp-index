@@ -161,6 +161,62 @@ def test_index_page_serves_html(client):
     assert b"<!DOCTYPE html>" in r.data
 
 
+def test_index_page_has_no_branding_by_default(client):
+    r = client.get("/")
+
+    assert b"<!--BRANDING_LOGO-->" not in r.data
+    assert b"<!--BRANDING_FOOTER-->" not in r.data
+    assert b'class="project-logo"' not in r.data  # the CSS rule for it is always present, no <img> should be
+
+
+def test_index_page_injects_configured_branding(mocker):
+    mocker.patch(
+        "lean_fdp_index.app.branding.load_branding",
+        return_value={"logo_html": '<img src="/assets/logo.png" class="project-logo">', "footer_html": "<p>Grant XYZ</p>"},
+    )
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/")
+
+    assert b'<img src="/assets/logo.png" class="project-logo">' in r.data
+    assert b"<p>Grant XYZ</p>" in r.data
+    assert b"<!--BRANDING_LOGO-->" not in r.data
+    assert b"<!--BRANDING_FOOTER-->" not in r.data
+
+
+def test_assets_route_serves_file(tmp_path, mocker):
+    (tmp_path / "logo.png").write_bytes(b"fake-image-bytes")
+    mocker.patch.dict("os.environ", {"LEAN_FDP_INDEX_ASSETS_DIR": str(tmp_path)})
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/assets/logo.png")
+
+    assert r.status_code == 200
+    assert r.data == b"fake-image-bytes"
+
+
+def test_assets_route_404s_when_dir_missing(mocker):
+    mocker.patch.dict("os.environ", {"LEAN_FDP_INDEX_ASSETS_DIR": "/no/such/dir"})
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/assets/logo.png")
+
+    assert r.status_code == 404
+
+
+def test_assets_route_404s_for_missing_file(tmp_path, mocker):
+    mocker.patch.dict("os.environ", {"LEAN_FDP_INDEX_ASSETS_DIR": str(tmp_path)})
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/assets/nope.png")
+
+    assert r.status_code == 404
+
+
 def test_openapi_spec_is_served(client):
     r = client.get("/openapi.yaml")
 

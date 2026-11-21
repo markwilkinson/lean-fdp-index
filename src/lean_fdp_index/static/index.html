@@ -46,8 +46,21 @@
     line-height: 1.5;
   }
   .container { max-width: 68rem; margin: 0 auto; }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .brand { display: flex; align-items: center; gap: 0.6rem; }
   .brand .mark { width: 2rem; height: 2rem; flex-shrink: 0; }
+  /* Operator-supplied (LEAN_FDP_INDEX_LOGO_URL, decision #20) - empty/absent by
+     default in this generic project, so this rule only ever matters when a deployer
+     has actually configured one. */
+  .project-logo { max-height: 2.4rem; max-width: 14rem; }
+  #ack-block:empty { display: none; }
+  #ack-block {
+    margin-top: 2rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+    color: var(--ink-2);
+  }
   h1 {
     font-size: 1.7rem;
     font-weight: 600;
@@ -95,16 +108,6 @@
   tbody tr:hover td { filter: brightness(0.97); }
   tbody td:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
   tbody td:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-  .pill {
-    display: inline-block;
-    padding: 0.2rem 0.7rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-  }
-  .pill.ok { color: var(--jade-ink); background: var(--jade-bg); }
-  .pill.warn { color: var(--amber); background: var(--amber-bg); cursor: help; }
-  .pill.reject { color: var(--coral); background: var(--coral-bg); }
   .warn-count { color: var(--amber); font-size: 0.8rem; font-weight: 600; cursor: help; }
   button {
     cursor: pointer;
@@ -168,6 +171,7 @@
 <body>
 <div class="container">
 
+<div class="brand-row">
 <div class="brand">
   <svg class="mark" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <line x1="62" y1="62" x2="18" y2="18" stroke="var(--jade-ink)" stroke-width="3" stroke-linecap="round"/>
@@ -181,6 +185,8 @@
     <circle cx="62" cy="62" r="9" fill="var(--jade-ink)"/>
   </svg>
   <h1>Lean FDP Index</h1>
+</div>
+<!--BRANDING_LOGO-->
 </div>
 <p class="subtitle">A lean, self-curating registry for FAIR Data Points</p>
 
@@ -224,7 +230,7 @@
       <th class="sortable" data-sort="title">Title<span class="sort-indicator"></span></th>
       <th class="sortable" data-sort="type">Type<span class="sort-indicator"></span></th>
       <th>URI</th>
-      <th>Status</th>
+      <th>Warnings</th>
       <th>Last checked</th>
       <th>Failures</th>
       <th>Actions</th>
@@ -242,6 +248,7 @@
 </div>
 
 <footer><a href="/openapi.yaml">OpenAPI spec</a></footer>
+<div id="ack-block"><!--BRANDING_FOOTER--></div>
 </div>
 
 <script>
@@ -301,12 +308,6 @@ function formatTimestamp(iso) {
   return m ? `${m[1]} ${m[2]}` : iso;
 }
 
-function statusClass(status) {
-  if (status === "accepted") return "ok";
-  if (status === "rejected") return "reject";
-  return "warn";
-}
-
 async function loadEntries(offset) {
   currentOffset = Math.max(0, offset || 0);
   const res = await fetch(
@@ -356,16 +357,16 @@ function renderTable(entries) {
   tbody.innerHTML = "";
   for (const e of entries) {
     const tr = document.createElement("tr");
-    const warnBadge = e.warnings && e.warnings.length
-      ? ` <span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
-      : "";
+    const warnings = e.warnings && e.warnings.length
+      ? `<span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
+      : '<span class="muted">none</span>';
     tr.innerHTML = `
       <td>${e.title
-        ? `<span class="cell-ellipsis"${e.title.length > TITLE_DISPLAY_LIMIT ? ` title="${escapeHtml(e.title)}"` : ""}>${escapeHtml(truncate(e.title, TITLE_DISPLAY_LIMIT))}</span>`
+        ? `<span class="cell-ellipsis" title="${escapeHtml(e.title)}">${escapeHtml(truncate(e.title, TITLE_DISPLAY_LIMIT))}</span>`
         : '<span class="muted">(no title)</span>'}</td>
       <td>${e.type ? `<span class="cell-ellipsis">${escapeHtml(e.type)}</span>` : '<span class="muted">?</span>'}</td>
       <td><a class="cell-ellipsis" title="${escapeHtml(e.uri)}" href="${escapeHtml(e.uri)}" target="_blank" rel="noopener">${escapeHtml(e.uri)}</a></td>
-      <td class="col-status"><span class="pill ${statusClass(e.status)}">${escapeHtml(e.status)}</span>${warnBadge}</td>
+      <td class="col-status">${warnings}</td>
       <td>${e.last_checked ? `<span title="${escapeHtml(e.last_checked)}">${escapeHtml(formatTimestamp(e.last_checked))}</span>` : '<span class="muted">never</span>'}</td>
       <td>${e.consecutive_failures}</td>
       <td class="col-actions">

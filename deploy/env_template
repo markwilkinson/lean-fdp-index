@@ -37,3 +37,12 @@ LEAN_FDP_INDEX_VERSION=0.5.0
 # name and fill in real [{"id": "...", "label": "...", "sparql": "..."}] entries (the
 # real file is gitignored - it may contain a specific VP's own query text). An empty
 # or missing file just means no buttons show up, not an error.
+
+# Optional project branding (decision #20) - a logo shown beside this project's own
+# generic mark, plus an acknowledgement block docker-compose.yml always mounts at the
+# foot of the page (copy footer.example.html to footer.html and fill in real content -
+# gitignored, not generic to this project). Not required - unset/empty means nothing
+# extra is shown.
+# LEAN_FDP_INDEX_LOGO_URL=/assets/your-logo.png
+# LEAN_FDP_INDEX_LOGO_LINK=https://your-project.example.org
+# LEAN_FDP_INDEX_LOGO_ALT=Your Project Name

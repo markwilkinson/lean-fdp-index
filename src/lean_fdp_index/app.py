@@ -2,14 +2,15 @@ import os
 import threading
 from pathlib import Path
 
-from flask import Flask, jsonify, request
+from flask import Flask, abort, jsonify, request, send_from_directory
 
-from . import failure_log
+from . import branding, failure_log
 from . import ingest as ingest_module
 from . import preview_queries, registry
 
 _STATIC_DIR = Path(__file__).parent / "static"
 DEFAULT_PAGE_SIZE = 50
+DEFAULT_ASSETS_DIR = "assets"
 
 
 def _entry_to_dict(entry: registry.RegistryEntry) -> dict:
@@ -30,13 +31,28 @@ def create_app(store, api_key: str | None = None) -> Flask:
     app = Flask(__name__)
     api_key = api_key or os.environ.get("LEAN_FDP_INDEX_API_KEY")
     queries = {q["id"]: q for q in preview_queries.load_preview_queries()}
+    brand = branding.load_branding()
+    assets_dir = Path(os.environ.get("LEAN_FDP_INDEX_ASSETS_DIR", DEFAULT_ASSETS_DIR))
 
     def _authorized() -> bool:
         return bool(api_key) and request.headers.get("Authorization") == f"Bearer {api_key}"
 
     @app.get("/")
     def index():
-        return (_STATIC_DIR / "index.html").read_text(), 200, {"Content-Type": "text/html"}
+        html = (_STATIC_DIR / "index.html").read_text()
+        html = html.replace("<!--BRANDING_LOGO-->", brand["logo_html"])
+        html = html.replace("<!--BRANDING_FOOTER-->", brand["footer_html"])
+        return html, 200, {"Content-Type": "text/html"}
+
+    @app.get("/assets/<path:filename>")
+    def assets(filename):
+        """Serves whatever the deployer drops into the mounted assets directory (e.g.
+        a project logo referenced by LEAN_FDP_INDEX_LOGO_URL=/assets/<filename>) -
+        generic, not limited to logos. send_from_directory guards against path
+        traversal; a missing assets_dir or file is a plain 404, not an error."""
+        if not assets_dir.is_dir():
+            abort(404)
+        return send_from_directory(assets_dir, filename)
 
     def _run_registration(client_url: str) -> None:
         """Runs the real fetch/QC/traversal in the background, off the request

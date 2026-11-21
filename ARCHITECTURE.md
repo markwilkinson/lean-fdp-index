@@ -658,6 +658,36 @@ a "Recent Failures" button next to the preview-query buttons (decision #17) - sa
 click-and-see pattern, no new UI mechanism needed, per the user's own call on both the uptake method
 and the UI treatment.
 
+### 20. Operator-supplied branding: a project logo and a free-form footer block
+
+Added 2026-11-21, user request: deployments need to show their own project's logo beside
+this generic project's own mark, and an acknowledgement block (grant numbers, partner
+logos, links) at the foot of the page - with "other things" the user wants to put there
+too, not just one fixed field.
+
+Same config-driven, nothing-baked-in posture as preview queries (decision #17):
+`branding.py`'s `load_branding()` reads `LEAN_FDP_INDEX_LOGO_URL`/`_LOGO_LINK`/`_LOGO_ALT`
+(plain env vars - the logo is just an `<img src>`, no reason to need a file for the URL
+itself) and `LEAN_FDP_INDEX_FOOTER_HTML` (a file path, since footer content is open-ended
+HTML, not a single value). All optional; unset means nothing extra renders. `index()`
+injects the results via plain string substitution on two HTML comment placeholders
+(`<!--BRANDING_LOGO-->`, `<!--BRANDING_FOOTER-->`) - no templating engine, matching this
+project's minimal-dependency posture elsewhere.
+
+The logo can be an external URL, but supporting an actual uploaded image file needed a
+real place to serve it from - added `GET /assets/<path:filename>`, a generic static-file
+route (not logo-specific) backed by `LEAN_FDP_INDEX_ASSETS_DIR` (default `assets/`,
+`send_from_directory` guards path traversal). `deploy/docker-compose.yml` always mounts
+`./assets:/assets:ro` and `./footer.html:/config/footer.html:ro`, same "always mounted,
+missing/empty degrades to nothing shown, never an error" pattern as preview-queries.json.
+`deploy/footer.example.html` is the tracked placeholder; real footer content and any logo
+image files are gitignored (`deploy/footer.html`, `deploy/assets/`) - not generic to this
+project, same reasoning as the preview-query config.
+
+Footer HTML is injected verbatim, not sanitized - it's operator-authored content the
+deployer fully controls, same trust level as their own preview-queries.json SPARQL text,
+not end-user input.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

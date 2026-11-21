@@ -36,6 +36,13 @@ lean-fdp-index-failures.csv
 # the tracked placeholder.
 deploy/preview-queries.json
 
+# Real branding (ARCHITECTURE.md decision #20) - a deployment's own logo image(s) and
+# footer acknowledgement text, not generic to this project. deploy/footer.example.html
+# is the tracked placeholder for the latter; assets/ has no example since it's binary
+# image files, not something to template.
+deploy/assets/
+deploy/footer.html
+
 # Vendor design-template source (palette/component reference for the admin UI's CSS,
 # 2026-10-30) - not served, not part of the installed package; only its design tokens
 # were adapted into static/index.html's own <style>.

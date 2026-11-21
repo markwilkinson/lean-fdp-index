@@ -61,10 +61,21 @@ services:
       # preview-queries.example.json is the tracked placeholder; put real query text in
       # preview-queries.json (gitignored) instead.
       - ./preview-queries.json:/config/preview-queries.json:ro
+      # Optional branding (ARCHITECTURE.md decision #20) - same always-mounted,
+      # degrades-to-nothing-shown posture as preview-queries.json above.
+      # assets/ is for a project logo file (point LEAN_FDP_INDEX_LOGO_URL in .env at
+      # /assets/<filename>); footer.html is an HTML block injected at the foot of the
+      # page (acknowledgements, grant numbers, whatever else belongs there) -
+      # footer.example.html is the tracked placeholder, real content goes in
+      # footer.html (gitignored).
+      - ./assets:/assets:ro
+      - ./footer.html:/config/footer.html:ro
     env_file: .env
     environment:
       - LEAN_FDP_INDEX_VIRTUOSO_URL=http://virtuoso:8890
       - LEAN_FDP_INDEX_PREVIEW_QUERIES=/config/preview-queries.json
+      - LEAN_FDP_INDEX_ASSETS_DIR=/assets
+      - LEAN_FDP_INDEX_FOOTER_HTML=/config/footer.html
     networks:
       - backend
     # No `ports:` - only the proxy reaches this, over `backend`.

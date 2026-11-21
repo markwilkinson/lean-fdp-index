@@ -709,6 +709,134 @@ from the registry's own data, not arbitrary end-user text) - escaped via
 "Display all" (clearing an active search) is the project's own brand block (mark +
 title) - standard "click the logo to go home" behavior, not a separate button.
 
+### 22. FAIR Champion QC: Conditions (not raw test results) decide reject/warn, with per-condition severity
+
+Added 2026-11-21, user request: attach a FAIR Champion (OSTrails/EOSC) Benchmarking
+Algorithm to ingestion, so a registration can be rejected or warned based on what that
+algorithm reports - without Lean-FDP-Index ever re-implementing Champion's own pass/fail
+logic, and without the two systems disagreeing about a verdict.
+
+Champion always runs every Test/Condition in an algorithm unconditionally - there is no
+server-side way to ask it to skip tests for a given resource type (confirmed by tracing
+`Algorithm#run_tests`/`#process_resultset` in Champion's own `lib/algorithm.rb`), so any
+resource-type filtering has to happen on our side. The decision unit is Champion's
+**Condition** (an aggregate boolean formula over tests, e.g. `(T1 > 0) AND (T2 > 0)`),
+not the raw per-test `test_results` - deliberately, so Lean-FDP-Index never duplicates
+whatever pass/fail logic an algorithm's author already encoded there. A Condition's
+pass/fail state isn't an explicit boolean in Champion's response; it's read from
+`guidances[i]` being empty (pass) or a non-empty list of `[url, text]` pairs (fail),
+matched to `conditions[i]["condition"]` by reference (e.g. `"C1"`).
+
+`champion_qc.py` (new module) loads an optional, operator-supplied JSON config
+(`LEAN_FDP_INDEX_QC_CONFIG`, same degrade-to-nothing-when-absent posture as every other
+optional config in this project) mapping each Condition reference to a **severity**
+(`mandatory` -> reject, `warn` -> accept with warning - error treated the same as fail,
+for either) and a list of full resource-type URIs it governs, with the literal string
+`"default"` as a fallback member. Type URIs are spelled out in full, not CURIEs -
+user's explicit correction: "we don't know how people are going to use namespaces," so
+there's no prefix-expansion table to get wrong or extend.
+
+`ingest.py` calls `champion_qc.run_champion_qc()` right after the existing `qc.run_qc()`
+(only when that hasn't already rejected), mutating the same `QcReport` in place via a
+small `_apply_champion_qc()` helper - a `mandatory` failure sets `Verdict.REJECT` so the
+*existing* REJECT short-circuit and `failure_log.log_failure()` call handle it with zero
+new code; a `warn` failure appends to `report.warnings` and upgrades
+`ACCEPT -> ACCEPT_WITH_WARNING`, the same idiom already used for the
+`resolved_via_isdefinedby` warning. Split entities (`_split_bundled_entities`) get the
+identical treatment, checked before anything is stored - a rejected split entity never
+ends up with an orphaned graph and no registry entry, matching the main path's own
+REJECT-before-store posture.
+
+**No cascading, by explicit user decision**: "I am loathe to suddenly try to keep track
+of the dcat hierarchy, and I am loathe to put a warning on an object that is, in fact,
+internally consistent." Each discovered entity is judged entirely on its own; a rejected
+sub-resource never affects its parent's own verdict. The remaining problem - fire-and-
+forget registration gives a publisher no other way to learn "2 of your 5 DataServices
+got rejected" - is solved without any persistent hierarchy tracking: at the end of each
+`ingest()` call (which, since it recurses, means at every level of a discovered tree),
+if any entry in that call's own `discovered` list was rejected, the entity's own report
+picks up one summary warning and is re-upserted (`upsert_on_success` is already safe to
+call twice - re-registration already relies on exactly that) - computed fresh per run,
+nothing stored between runs.
+
+Champion being unreachable, erroring, timing out, or a config/algorithm mismatch (the
+configured Condition reference isn't in the response at all) all degrade gracefully to a
+no-op - QC is simply skipped for that run, same posture as every other optional
+operator-config feature here. Champion's own availability must never be the reason a
+registration is rejected.
+
+A warning may carry a trailing `(guidance: <url>)` suffix (Champion's own per-condition
+guidance link) - a plain string convention, not a schema change, so `warnings` stays
+`string[]` everywhere including `openapi.yaml`. Needed because the existing warnings
+tooltip is a native HTML `title` attribute (plain text only, confirmed by reading the
+actual code - an earlier suggestion to put a clickable link inside it was wrong and
+caught before implementation); the admin UI instead regex-extracts that suffix and
+renders a small separate link next to the warning badge, leaving the tooltip untouched.
+
+The homepage footer link ("Quality Control via the FAIR Champion Benchmark: ...") and
+the per-entry "Reproduce" button both reuse config/report data already in hand rather
+than adding new backend routes: the footer link is the config's own static
+`landing_page` field (**v1 simplification** - not a live fetch-and-resolve of the
+Algorithm's own `dcat:landingPage`/Benchmark-override chain from the original design
+sketch; revisit if keeping it in sync by hand proves annoying), and "Reproduce" is a
+client-side auto-submitting `<form method=post target=_blank>` straight to Champion's
+own assess-algorithm endpoint - a real navigation, not a `fetch`, so it never touches
+CORS at all; Champion renders its own report in the new tab.
+
+**Addendum, same day - two real bugs found and fixed before this ever reached production:**
+
+1. `requests.post(..., allow_redirects=True)` (the default) silently demotes a
+   301/302/303 retry to GET, dropping the POST body - only 307/308 preserve the method.
+   Champion's own `w3id.org/FAIR-Champion/...` PIDs currently 302-redirect to their real
+   host (`tools.ostrails.eu`), and the GET route at that same path still returns 200
+   with valid JSON (the endpoint's own OpenAPI spec, not a report) - so this failed
+   *silently*, with no exception anywhere. The very first live audit against production
+   came back "0 rejected, 0 warned, all pass," which was wrong in exactly this way, not
+   evidence of a clean backlog - caught by sanity-checking one known-bad example
+   end-to-end rather than trusting a suspiciously clean result. Fixed with
+   `_post_following_redirects()` in `champion_qc.py` - follows redirects manually,
+   re-POSTing the same body at every hop, regardless of what any given operator's
+   configured `algorithm_endpoint` sits behind. The *real* fix belongs upstream (w3id.org
+   PID rules for `FAIR-Champion/*` should be 307, not 302 - the user is custodian of that
+   record and is making the change; OSTrails' infrastructure is also moving to new hosts
+   when the project ends in January 2027, so these redirects already need to become
+   307/308 for that migration regardless) - this project's own redirect-following stays
+   regardless as defense-in-depth, since an operator's config can point at anything.
+2. `guidances[i]` is a **list** of `[url, text]` pairs, not a bare `[url, text]` pair
+   itself (confirmed against a live response) - `run_champion_qc` was taking `guidance[0]`
+   directly, which (whenever a guidance pair existed) placed the entire first pair into
+   the warning text instead of just its URL. Fixed to iterate every pair, emitting one
+   `(guidance: <url>)` suffix each - the admin UI's own extraction regex already matches
+   globally, so multiple guidance links on one condition now all render correctly.
+
+Re-running the live audit with both fixes in place confirmed the user's original
+instinct: a 64-of-117-entry partial run (stopped early, work paused - see below) already
+showed 35 reject / 22 warn / 6 pass / 1 transient network error. The backlog genuinely
+needs attention before enforcement goes live, which is now expected and tracked, not a
+surprise discovered the hard way after deployment.
+
+**Work paused here, 2026-11-21**, to let two prerequisites land first:
+- The w3id.org `FAIR-Champion/*` 307 fix (user is custodian; the PR reviewer, Daniel, is
+  unavailable until Monday at the earliest).
+- The user adding genuine baseline-quality Core Tests to Champion itself (title length,
+  description length, `contactPoint` completeness, etc. - beyond plain ERDERA SHACL
+  conformance) before coming back to validate the integration against a fuller, more
+  representative test battery - these will become the clear, agreed expectations every
+  onboarded resource is held to.
+
+Also still open, raised by the user but not yet addressed in code: running Champion QC
+synchronously on every single `ingest()` call (including the nightly `recheck-all` cron,
+which iterates every registered entry) doesn't scale once an index holds hundreds of
+entries - calls need to be staggered or queued rather than fired one after another in a
+tight loop. Not designed yet; revisit when work resumes.
+
+The one-off audit/cleanse script (`audit_champion_qc.py`, repo root, untracked - same
+treatment as `audit_vp_index.py`) is dry-run by default and reuses the exact production
+`champion_qc.run_champion_qc` code path, so its predictions are guaranteed to match what
+the deployed app would do. `--execute` performs real deletions via the existing
+authenticated `/entries/delete` endpoint - deliberately not run for real yet, pending the
+two prerequisites above.
+
 ## Punch list before this can run anywhere real (last updated 2026-10-31)
 
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match

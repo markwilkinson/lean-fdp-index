@@ -3,6 +3,39 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [Unreleased]
+
+### Added
+- FAIR Champion QC (decision #22): an operator-configured Benchmarking Algorithm can now
+  be attached to ingestion (`LEAN_FDP_INDEX_QC_CONFIG`). Each Champion Condition is mapped
+  to a severity (`mandatory` -> reject, `warn` -> accept with warning) and the resource
+  type(s) it governs; Champion itself decides pass/fail, Lean-FDP-Index only routes that
+  verdict into its own existing accept/warn/reject machinery. No cascading - a rejected
+  sub-resource doesn't affect its parent's own verdict, but the parent picks up a summary
+  warning noting how many of its discovered sub-resources didn't make it in, since
+  fire-and-forget registration gives a publisher no other way to find out. Champion being
+  unreachable degrades gracefully - QC is simply skipped for that run. Admin UI: a
+  homepage footer link to the algorithm's landing page, and a per-entry "Reproduce" button
+  that opens Champion's own rendered report for that resource in a new tab.
+
+### Changed
+- A warning's text may now carry a trailing `(guidance: <url>)` suffix (Champion's own
+  per-condition guidance link) - `warnings` stays `string[]`; the admin UI renders that
+  suffix as a separate clickable link next to the warning badge, since the existing
+  tooltip (a native `title` attribute) can't render a link at all.
+
+### Fixed
+- Champion QC was silently never executing at all: `requests.post(..., allow_redirects=True)`
+  (the default) demotes a 301/302/303 retry to GET, dropping the POST body - and
+  Champion's own `w3id.org/FAIR-Champion/...` PIDs currently 302-redirect, landing on a
+  GET route that still returns 200 with valid (but wrong-shaped) JSON, so nothing ever
+  raised. Caught by sanity-checking a known-bad example against the live service rather
+  than trusting a suspiciously clean first audit result (0 rejected, 0 warned, 114
+  passed). Fixed by following redirects manually, re-POSTing at every hop.
+- A Champion condition's `guidances[i]` is a list of `[url, text]` pairs, not a bare
+  pair itself - fixed the warning text to iterate every pair instead of misreading the
+  first pair's two elements as one malformed guidance URL.
+
 ## [0.7.0] - 2026-11-21
 
 ### Added

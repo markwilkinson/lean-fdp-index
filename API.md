@@ -108,7 +108,12 @@ re-checked and independently prunable later.
 
 Check `GET /entries` afterward to see what actually landed - including anything discovered along
 the way, and each entry's own `warnings` if it came back `accepted_with_warning` - and
-`GET /failures` to see why anything didn't:
+`GET /failures` to see why anything didn't. If this deployment has an operator-configured FAIR
+Champion QC check attached (decision #22 in `ARCHITECTURE.md`), either outcome can originate there:
+a `mandatory`-severity Condition failing rejects exactly like any other QC failure (reason in
+`GET /failures`), and a `warn`-severity one lands in `warnings` - possibly with a trailing
+`(guidance: <url>)` suffix (a plain string convention, not a schema change) that the admin UI
+renders as a separate clickable link next to the warning badge.
 
 ```sh
 curl "https://your-index.example/failures?limit=20"

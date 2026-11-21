@@ -1,10 +1,11 @@
+import json
 import os
 import threading
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
-from . import branding, failure_log
+from . import branding, champion_qc, failure_log
 from . import ingest as ingest_module
 from . import preview_queries, registry
 
@@ -34,6 +35,7 @@ def create_app(store, api_key: str | None = None) -> Flask:
     queries = {q["id"]: q for q in preview_queries.load_preview_queries()}
     brand = branding.load_branding()
     assets_dir = Path(os.environ.get("LEAN_FDP_INDEX_ASSETS_DIR", DEFAULT_ASSETS_DIR))
+    qc_config = champion_qc.load_qc_config()
 
     def _authorized() -> bool:
         return bool(api_key) and request.headers.get("Authorization") == f"Bearer {api_key}"
@@ -43,6 +45,18 @@ def create_app(store, api_key: str | None = None) -> Flask:
         html = (_STATIC_DIR / "index.html").read_text()
         html = html.replace("<!--BRANDING_LOGO-->", brand["logo_html"])
         html = html.replace("<!--BRANDING_FOOTER-->", brand["footer_html"])
+        champion_footer = ""
+        if qc_config and qc_config.landing_page:
+            escaped = branding._attr_escape(qc_config.landing_page)
+            champion_footer = (
+                'Quality Control via the FAIR Champion Benchmark: '
+                f'<a href="{escaped}" target="_blank" rel="noopener">{escaped}</a>'
+            )
+        html = html.replace("<!--CHAMPION_QC_FOOTER-->", champion_footer)
+        html = html.replace(
+            "CHAMPION_ALGORITHM_ENDPOINT_PLACEHOLDER",
+            json.dumps(qc_config.algorithm_endpoint) if qc_config else "null",
+        )
         return html, 200, {"Content-Type": "text/html"}
 
     @app.get("/assets/<path:filename>")

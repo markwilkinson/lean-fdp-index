@@ -32,6 +32,9 @@ servers:
 tags:
   - name: entries
     description: Registered FDP resources (FAIR Data Points and their sub-resources).
+  - name: sparql
+    description: >
+      The Index's actual data, as opposed to the registration/administration API above.
 
 paths:
   /:
@@ -271,6 +274,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+
+  /sparql:
+    get:
+      tags: [sparql]
+      summary: Query the Index's actual data (SPARQL 1.1 Query Protocol)
+      description: >
+        Public, anonymous, read-only. Not part of the registration/administration API
+        above - every registered resource's full harvested RDF lives in its own named
+        graph (keyed by the resource's own URI), so a query over everything registered
+        needs `GRAPH ?g { ... }` rather than assuming a single default graph. See
+        API.md's "Querying the data" section for a worked example. Proxied straight to
+        the underlying triple store by this deployment's reverse proxy - not handled by
+        this Flask application itself, so this entry exists for discoverability only.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+          description: A SPARQL 1.1 SELECT/ASK/CONSTRUCT/DESCRIBE query.
+      responses:
+        "200":
+          description: >
+            SPARQL Query Results JSON (for SELECT/ASK) or RDF (for CONSTRUCT/DESCRIBE),
+            depending on the query and `Accept` header.
 
 components:
   securitySchemes:

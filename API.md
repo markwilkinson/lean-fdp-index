@@ -158,6 +158,56 @@ Removes the entry's own named graph and its registry entry. If that entry's own 
 discovered other resources (via traversal or splitting), those are separate registry entries and
 are **not** deleted along with it - delete them individually if you want them gone too.
 
+## Querying the data (SPARQL)
+
+Everything above is the registration/administration API - it's not how you actually query what's
+been registered. Each registered resource's full harvested RDF lives in its own named graph (keyed
+by the resource's own URI), on a separate, public, anonymous, read-only SPARQL endpoint:
+
+```
+https://your-index.example/sparql
+```
+
+Since every resource has its own named graph, a query over *everything* registered needs to match
+across all of them with `GRAPH ?g { ... }` rather than assuming a single default graph. For example,
+every registered `DataService`'s title and endpoint:
+
+```sh
+curl -G "https://your-index.example/sparql" \
+  -H "Accept: application/sparql-results+json" \
+  --data-urlencode 'query=PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+SELECT ?dataService ?title ?endpointURL WHERE {
+  GRAPH ?g {
+    ?dataService a dcat:DataService ;
+                 dcterms:title ?title ;
+                 dcat:endpointURL ?endpointURL .
+  }
+}
+ORDER BY ?title'
+```
+
+```json
+{
+  "head": { "vars": ["dataService", "title", "endpointURL"] },
+  "results": {
+    "bindings": [
+      {
+        "dataService": { "type": "uri", "value": "https://fdp.example.org/dataservice/1" },
+        "title": { "type": "literal", "value": "Example Beacon API" },
+        "endpointURL": { "type": "uri", "value": "https://fdp.example.org/beacon/" }
+      }
+    ]
+  }
+}
+```
+
+This is the same endpoint the admin UI's own "Preview" buttons use (decision #17 in
+`ARCHITECTURE.md`) - anything that works there works with `curl` too. It's also the one place any
+triple not surfaced by `GET /entries` - custom `dcterms:type` values, discoverability markers a
+publisher's own vocabulary defines, warnings, or anything else in a resource's own harvested RDF -
+can be queried directly.
+
 ## Errors
 
 Every error response is `{"error": "<message>"}`. Common cases:

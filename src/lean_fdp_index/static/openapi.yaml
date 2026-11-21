@@ -23,7 +23,7 @@ info:
     reference implementation's own ping (equally decoupled from its HTTP response).
     Check `GET /entries` to see whether/how it landed, or `GET /failures` for why it
     didn't.
-  version: "0.5.0"
+  version: "0.6.0"
   license:
     name: See repository LICENSE
 servers:

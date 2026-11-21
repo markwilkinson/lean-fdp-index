@@ -22,7 +22,7 @@ LEAN_FDP_INDEX_PUBLIC_PORT=80
 
 # Image tag / OCI label for the Index app build - cosmetic (visible in
 # `docker inspect`), not required.
-LEAN_FDP_INDEX_VERSION=0.5.0
+LEAN_FDP_INDEX_VERSION=0.6.0
 
 # Where the rolling CSV failure log (url,date,reason - every registration/re-check
 # rejection, decision #14) is written inside the container. Baked into the image as

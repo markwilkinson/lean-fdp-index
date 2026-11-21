@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [0.6.0] - 2026-11-21
+
+### Added
+- Operator-configurable branding (decision #20): a project-specific logo shown beside this
+  project's own generic mark (`LEAN_FDP_INDEX_LOGO_URL`/`_LOGO_LINK`/`_LOGO_ALT`), and a
+  free-form HTML acknowledgement block injected at the foot of the page
+  (`LEAN_FDP_INDEX_FOOTER_HTML` - grant numbers, partner logos, whatever a deployer wants
+  there, not one fixed field). A new generic `GET /assets/<file>` route serves a
+  deployment's own logo image. All optional, nothing shown unless configured.
+- `GET /failures` (decision #19): tails the rolling CSV failure log, newest first - the
+  only way to see a rejection reason now that registration is fire-and-forget (below).
+  Surfaced on the admin UI as a "Recent Failures" button next to the preview queries.
+
+### Changed
+- `POST /` is now fire-and-forget (decision #19): only `clientUrl`'s basic shape is
+  validated synchronously; the actual fetch/QC/traversal runs on a background thread, and
+  `204` means "accepted," not "succeeded." Found necessary live: any reverse proxy/CDN in
+  front of a real deployment (Cloudflare, in the case that surfaced this) has its own
+  timeout outside this project's control, and a slow-but-successful registration looked
+  like a failure to the caller even though the server finished the work.
+- Admin UI: the Status column is now "Warnings" - the underlying status field only ever
+  has two real values in practice (rejections are never stored), so the old pill text was
+  redundant with the warning count already shown next to it; now reads "none" or the
+  existing hoverable count.
+- Admin UI: a resource's full title now always shows on hover, not only past the 60-char
+  display cap - the CSS ellipsis can visually truncate well before that length depending
+  on actual column width.
+
+### Fixed
+- gunicorn/nginx timeouts raised to 300s (decision #18) - gunicorn's 30s default was
+  silently killing any registration whose fetch/QC/traversal took longer than that,
+  returning a bare 500 with no useful reason. Broke registering any sufficiently large FDP
+  (confirmed live: 89 resources) through the real HTTP API, even though the identical
+  registration worked fine via the CLI.
+
 ## [0.5.0] - 2026-10-31
 
 ### Added

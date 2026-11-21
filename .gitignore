@@ -6,19 +6,25 @@ htmlcov/
 *.egg-info/
 .venv/
 
-# One-off 2026-10-23 audit of the production ERDERA VP Index - not part of this project's
-# software, kept local-only (contains partner-identifying findings not meant for a repo).
+# Production FDP Index audits (ERDERA: 2026-10-23, re-runs 2026-11-20/21; more Indexes
+# to follow) - not part of this project's software, kept local-only (contains partner-
+# identifying findings and contact info not meant for a repo). audit_healthy_urls.txt
+# here is the derived bulk-register input list for whichever Index was last audited.
 backup/
 healthy/
 dead/
+flagged/
 report/
 
 # Virtuoso sandbox runtime state - binary DB files, not source. docker-compose recreates
 # this directory on `up` if it's missing.
 sandbox/database/
 
-# Rolling failure-log CSV bind mount - runtime data, not source. docker-compose
-# recreates this directory on `up` if it's missing.
+# Rolling failure-log CSV bind mount - runtime data, not source (decision #14).
+# docker-compose recreates this directory on `up` if it's missing. Deliberately a
+# plain, generic name - every deployment is independent, so this never needs
+# renaming. Migration-tooling input (e.g. an audit's URL list) does NOT belong in
+# here - see report/ instead; this is the app's own data, nothing else should share it.
 deploy/data/
 lean-fdp-index-failures.csv
 

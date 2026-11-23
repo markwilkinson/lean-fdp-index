@@ -17,7 +17,7 @@ MAX_REDIRECTS = 5
 class ConditionRule:
     ref: str
     severity: str  # "mandatory" or "warn"
-    types: list[str]  # full type URIs, plus the literal "default" as a fallback marker
+    types: list[str]  # full type URIs, plus the literal "default" meaning "every type"
 
 
 @dataclass
@@ -35,8 +35,8 @@ class ChampionQcResult:
 
 def load_qc_config() -> ChampionQcConfig | None:
     """Operator-supplied FAIR Champion QC config - which Algorithm to call, and which
-    Condition governs which resource type(s), with what severity. Optional, same
-    degrade-to-nothing posture as branding.py/preview_queries.py: unset, missing, or
+    Condition(s) apply to which resource type(s), each with its own severity. Optional,
+    same degrade-to-nothing posture as branding.py/preview_queries.py: unset, missing, or
     unreadable/malformed all just mean "no Champion QC this run," never an error.
 
     LEAN_FDP_INDEX_QC_CONFIG - path to a JSON file shaped like:
@@ -44,14 +44,19 @@ def load_qc_config() -> ChampionQcConfig | None:
       "algorithm_endpoint": "https://w3id.org/FAIR-Champion/assess/algorithm/d/<id>",
       "landing_page": "https://.../ERDERA_Onboard.ttl",
       "conditions": [
-        {"ref": "C1", "severity": "mandatory", "types": ["http://www.w3.org/ns/dcat#Catalog", "default"]},
+        {"ref": "C0", "severity": "mandatory", "types": ["default"]},
+        {"ref": "C1", "severity": "mandatory", "types": ["default"]},
         {"ref": "C2", "severity": "warn", "types": ["http://www.w3.org/ns/dcat#DataService"]}
       ]
     }
-    Every entry in a condition's "types" is either the literal string "default" (fallback
-    when no other condition's types match) or a full type URI - deliberately no CURIE/
-    prefix support, since we can't know in advance what prefixes an operator's own
-    vocabulary (e.g. a custom registry type) uses.
+    Every entry in a condition's "types" is either the literal string "default" (this
+    condition applies to *every* resource type, unconditionally) or a full type URI -
+    deliberately no CURIE/prefix support, since we can't know in advance what prefixes an
+    operator's own vocabulary (e.g. a custom registry type) uses. More than one condition
+    can be relevant to the same resource at once (e.g. C0 and C1 both apply to everything
+    above) - each is evaluated independently; C2 is simply never relevant to anything but
+    a DataService, so it's never evaluated or reported for anything else. The config alone
+    decides relevance - there's no "pick exactly one condition" rule to reason about.
     """
     path = os.environ.get("LEAN_FDP_INDEX_QC_CONFIG")
     if not path or not Path(path).exists():
@@ -90,14 +95,13 @@ def _post_following_redirects(url: str, json_body: dict, timeout: int) -> reques
     return response
 
 
-def _match_condition(entity_types: set[str], conditions: list[ConditionRule]) -> ConditionRule | None:
-    for rule in conditions:
-        if entity_types & set(rule.types):
-            return rule
-    for rule in conditions:
-        if "default" in rule.types:
-            return rule
-    return None
+def _relevant_conditions(entity_types: set[str], conditions: list[ConditionRule]) -> list[ConditionRule]:
+    """Every configured Condition that applies to this resource - not just one. `"default"`
+    in a rule's `types` means "applies to every resource type, unconditionally" (not a
+    fallback-of-last-resort); a rule can also list explicit type URIs instead, or as well.
+    The config decides relevance entirely - e.g. a DataService-only rule is simply never
+    relevant to a Dataset, and never gets evaluated or reported for one."""
+    return [rule for rule in conditions if "default" in rule.types or (entity_types & set(rule.types))]
 
 
 def run_champion_qc(
@@ -106,23 +110,29 @@ def run_champion_qc(
     config: ChampionQcConfig | None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> ChampionQcResult:
-    """Looks up which configured Condition governs `uri`'s own resource type, calls the
-    configured Champion Algorithm, and reads that one Condition's pass/fail state back
-    out of the report - never the raw per-test results, and never Champion's own
-    `conditions`/`narratives` text as anything other than display text, so Lean-FDP-Index
-    never re-implements Champion's own pass/fail logic.
+    """Evaluates every configured Condition relevant to `uri`'s own resource type, calls
+    the configured Champion Algorithm once, and reads each relevant Condition's pass/fail
+    state back out of the report - never the raw per-test results, and never Champion's
+    own `conditions`/`narratives` text as anything other than display text, so
+    Lean-FDP-Index never re-implements Champion's own pass/fail logic.
 
-    No match, no config, any network/HTTP error, or a condition reference the response
-    doesn't actually contain all degrade to a no-op result (graceful degradation) rather
-    than raising or rejecting - Champion being unreachable, or an algorithm/config
-    mismatch, must never be the reason a registration is rejected.
+    Any relevant Condition failing with severity `mandatory` rejects; otherwise any
+    relevant Condition failing with severity `warn` warns - combining diagnostic text from
+    every relevant *failing* Condition, not just whichever one decided the verdict, since
+    one Condition's formula can be a compound AND over others (e.g. "(C0 > 0) AND (T1 >
+    0)") and a publisher needs to know which part actually failed.
+
+    No relevant conditions, no config, any network/HTTP error, or a condition reference
+    the response doesn't actually contain all degrade to a no-op result (graceful
+    degradation) rather than raising or rejecting - Champion being unreachable, or an
+    algorithm/config mismatch, must never be the reason a registration is rejected.
     """
     if config is None:
         return ChampionQcResult()
 
     entity_types = {str(o) for o in graph.objects(rdflib.URIRef(uri), RDF.type)}
-    rule = _match_condition(entity_types, config.conditions)
-    if rule is None:
+    relevant = _relevant_conditions(entity_types, config.conditions)
+    if not relevant:
         return ChampionQcResult()
 
     try:
@@ -136,23 +146,37 @@ def run_champion_qc(
     narratives = report.get("narratives") or []
     guidances = report.get("guidances") or []
 
-    index = next((i for i, c in enumerate(conditions) if c.get("condition") == rule.ref), None)
-    if index is None or index >= len(guidances):
+    failing_indices = []
+    worst_severity = None
+    for rule in relevant:
+        index = next((i for i, c in enumerate(conditions) if c.get("condition") == rule.ref), None)
+        if index is None or index >= len(guidances) or not guidances[index]:
+            continue  # not in the report, or passed
+        failing_indices.append(index)
+        if rule.severity == "mandatory":
+            worst_severity = "mandatory"
+        elif worst_severity is None:
+            worst_severity = "warn"
+
+    if not failing_indices:
         return ChampionQcResult()
 
-    guidance = guidances[index]
-    if not guidance:
-        return ChampionQcResult()  # condition passed
+    text = "; ".join(_condition_failure_text(i, conditions, narratives, guidances) for i in failing_indices)
 
-    text = narratives[index] if index < len(narratives) else f"condition {rule.ref} failed"
+    if worst_severity == "mandatory":
+        return ChampionQcResult(verdict_override=qc.Verdict.REJECT, warning=text)
+    return ChampionQcResult(warning=text)
+
+
+def _condition_failure_text(index: int, conditions: list[dict], narratives: list, guidances: list) -> str:
+    ref = conditions[index].get("condition", f"condition #{index}") if index < len(conditions) else f"condition #{index}"
+    text = narratives[index] if index < len(narratives) else f"{ref} failed"
     # `guidance` is a LIST of [url, label] pairs (confirmed against a live response -
     # not a bare [url, label] pair itself, even though a condition only ever seems to
     # carry one in practice). One "(guidance: <url>)" suffix per pair, so the admin
     # UI's own guidance-link regex (which already matches globally) picks up all of them.
+    guidance = guidances[index] if index < len(guidances) else None
     for pair in guidance if isinstance(guidance, list) else []:
         if isinstance(pair, list) and pair and pair[0]:
             text = f"{text} (guidance: {pair[0]})"
-
-    if rule.severity == "mandatory":
-        return ChampionQcResult(verdict_override=qc.Verdict.REJECT, warning=text)
-    return ChampionQcResult(warning=text)
+    return text

@@ -824,11 +824,10 @@ surprise discovered the hard way after deployment.
   representative test battery - these will become the clear, agreed expectations every
   onboarded resource is held to.
 
-Also still open, raised by the user but not yet addressed in code: running Champion QC
-synchronously on every single `ingest()` call (including the nightly `recheck-all` cron,
-which iterates every registered entry) doesn't scale once an index holds hundreds of
-entries - calls need to be staggered or queued rather than fired one after another in a
-tight loop. Not designed yet; revisit when work resumes.
+The staggering/queueing concern raised earlier - running Champion QC synchronously on every
+single `ingest()` call, including the nightly `recheck-all` cron iterating every registered
+entry, doesn't scale once an index holds hundreds of entries - is resolved by decision #23
+below.
 
 The one-off audit/cleanse script (`audit_champion_qc.py`, repo root, untracked - same
 treatment as `audit_vp_index.py`) is dry-run by default and reuses the exact production
@@ -836,6 +835,56 @@ treatment as `audit_vp_index.py`) is dry-run by default and reuses the exact pro
 the deployed app would do. `--execute` performs real deletions via the existing
 authenticated `/entries/delete` endpoint - deliberately not run for real yet, pending the
 two prerequisites above.
+
+A real live audit of the germplasm Index (2026-11-23, 77 entries) initially came back 74
+rejected - alarming, but verified (not a bug): every single rejection traced back to L1
+(`erdera_core_vp_metadata`) requiring `dcat:landingPage`, a field the SHACL profile given to
+partners never actually required. Confirmed directly against one resource's own harvested
+triples (every other L1-required predicate present, only `landingPage` missing) before
+concluding anything. Fixed upstream in `Community-FAIR-Tests` (moved `landingPage` from
+required to recommended for L1; it remains genuinely required for L2 DataServices with no
+`dcat:endpointURL`, which the test already handled correctly) rather than worked around
+here - retroactively failing publishers for a requirement they were never actually given
+would have been exactly the kind of "rug-pull" (the user's own term) this project's QC
+design is meant to avoid inflicting silently.
+
+### 23. `recheck-all` is per-entry-interval-driven, hourly, with an advisory lock against overlap
+
+Added 2026-11-23, resolving the staggering/queueing concern above. Previously `recheck-all`
+unconditionally rechecked every registered entry once a day (`0 2 * * *`) - fine when a
+recheck was a single fetch, but Champion QC can add several real seconds per entry (measured
+live: ~3.7s for a 3-test algorithm; the user reports some operators configure algorithms with
+up to 22 tests), so a single run over a large index could take long enough to still be
+running when the next day's cron fires - two concurrent sweeps hitting Champion and the
+registry for the same entries at once.
+
+Resolved two ways:
+- `scheduler.due_for_recheck(entry, now)` - an entry is only actually rechecked once
+  `RECHECK_INTERVAL_HOURS` (48, the user's own choice - "closer to the original
+  implementation's behavior" than a shorter interval, since the FDP reference
+  implementation's own Index already rechecks weekly, staggered by deposit time) have
+  passed since its own `last_checked`. Deliberately keyed off each entry's own timestamp,
+  not a global "everyone at once" sweep - entries were registered/last-checked at different
+  times to begin with, so due times land spread across the day on their own, no artificial
+  staggering logic needed. `cli.py`'s `recheck-all` filters to due entries by default; `
+  --force` bypasses the filter for a manual full sweep (e.g. right after a QC config change -
+  used live this session).
+- The cron schedule itself moved from daily to hourly (`deploy/entrypoint.sh`), so staggered
+  due times actually get caught close to when they're due, and each run's own batch (and
+  Champion load) stays small - a daily cron would have bunched everything up at the one time
+  it fires regardless of the per-entry interval.
+- An OS-level advisory lock (`fcntl.flock`, non-blocking) around `cmd_recheck_all`'s body, as
+  a cheap defense-in-depth backstop regardless of how small batches usually are - a second
+  invocation while one is already running logs that and exits cleanly (exit 0) instead of
+  running concurrently. Released automatically by the kernel even on a hard crash/kill, so
+  there's no stale-lock cleanup to get wrong. Lives under `/tmp` (the container's own tmpfs,
+  wiped every restart) deliberately - a restart means no process survived to hold it anyway.
+
+User's own reasoning for not also needing a faster feedback path: a publisher who fixes
+something doesn't have to wait for the cron at all - clicking "Ping" (or re-POSTing) already
+runs the same `ingest()` pipeline immediately and resets `last_checked` on success, exactly
+like a cron-driven recheck would. The 48h/hourly cron is purely the background safety-net
+sweep for entries nobody proactively re-checked, not the fast path - that's what Ping is for.
 
 ## Punch list before this can run anywhere real (last updated 2026-11-23)
 

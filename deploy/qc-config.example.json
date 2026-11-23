@@ -3,12 +3,16 @@
   "landing_page": "https://tools.ostrails.eu/champion/algorithms/d/16F0HtG88qvXWM5TYza5PegpfQn_b_dr4lEeUTxEgbs8",
   "conditions": [
     {
+      "ref": "C0",
+      "severity": "mandatory",
+      "types": [
+        "default"
+      ]
+    },
+    {
       "ref": "C1",
       "severity": "mandatory",
       "types": [
-        "http://www.w3.org/ns/dcat#Catalog",
-        "http://www.w3.org/ns/dcat#Dataset",
-        "http://www.w3.org/ns/dcat#Distribution",
         "default"
       ]
     },

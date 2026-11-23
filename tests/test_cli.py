@@ -1,3 +1,5 @@
+import datetime
+import fcntl
 from unittest.mock import Mock
 
 import pytest
@@ -7,11 +9,17 @@ from lean_fdp_index.ingest import EntityResult
 from lean_fdp_index.qc import QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
 
+NOW = datetime.datetime(2026, 11, 23, 12, 0, 0)
+
 
 @pytest.fixture(autouse=True)
-def virtuoso_env(monkeypatch):
+def virtuoso_env(monkeypatch, tmp_path):
     monkeypatch.setenv("LEAN_FDP_INDEX_VIRTUOSO_URL", "http://localhost:18892")
     monkeypatch.setenv("LEAN_FDP_INDEX_VIRTUOSO_PASSWORD", "dba")
+    # Isolates each test's recheck-all lock from the real /tmp default and from other
+    # tests - LEAN_FDP_INDEX_RECHECK_LOCK is read fresh inside cmd_recheck_all itself
+    # (not a module-level constant), so this monkeypatch actually takes effect.
+    monkeypatch.setenv("LEAN_FDP_INDEX_RECHECK_LOCK", str(tmp_path / "recheck-all.lock"))
 
 
 def test_register_accept_returns_zero(mocker):
@@ -77,6 +85,61 @@ def test_recheck_all_reports_kept_and_deleted(mocker, capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert "1 kept, 1 deleted" in out
+
+
+def test_recheck_all_only_processes_due_entries_by_default(mocker, capsys):
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+    mocker.patch("lean_fdp_index.cli.datetime.datetime", **{"now.return_value": NOW})
+    entries = [
+        RegistryEntry(uri="https://example.org/not-due", url="x", last_checked=NOW - datetime.timedelta(hours=1)),
+        RegistryEntry(uri="https://example.org/due", url="y", last_checked=NOW - datetime.timedelta(hours=49)),
+    ]
+    mocker.patch("lean_fdp_index.cli.registry.list_entries", return_value=entries)
+    mock_recheck = mocker.patch("lean_fdp_index.cli.scheduler.recheck_entry", return_value="kept")
+
+    code = cli.main(["recheck-all"])
+
+    assert code == 0
+    mock_recheck.assert_called_once_with(entries[1], mocker.ANY, NOW)
+    assert "1 checked" in capsys.readouterr().out
+
+
+def test_recheck_all_force_processes_everything_regardless_of_age(mocker, capsys):
+    mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+    entries = [
+        RegistryEntry(uri="https://example.org/not-due", url="x", last_checked=NOW),
+        RegistryEntry(uri="https://example.org/due", url="y", last_checked=NOW - datetime.timedelta(hours=49)),
+    ]
+    mocker.patch("lean_fdp_index.cli.registry.list_entries", return_value=entries)
+    mock_recheck = mocker.patch("lean_fdp_index.cli.scheduler.recheck_entry", return_value="kept")
+
+    code = cli.main(["recheck-all", "--force"])
+
+    assert code == 0
+    assert mock_recheck.call_count == 2
+    assert "2 checked" in capsys.readouterr().out
+
+
+def test_recheck_all_skips_when_already_running(mocker, capsys, monkeypatch, tmp_path):
+    """Simulates a second invocation while a prior recheck-all is still mid-run - the
+    OS-level lock (same file another instance would hold open) must make this one skip
+    entirely, not run concurrently."""
+    lock_path = tmp_path / "held.lock"
+    monkeypatch.setenv("LEAN_FDP_INDEX_RECHECK_LOCK", str(lock_path))
+    holder = open(lock_path, "w")
+    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        mocker.patch("lean_fdp_index.cli.VirtuosoStore")
+        mock_list = mocker.patch("lean_fdp_index.cli.registry.list_entries")
+
+        code = cli.main(["recheck-all"])
+
+        assert code == 0
+        mock_list.assert_not_called()
+        assert "already running" in capsys.readouterr().err
+    finally:
+        fcntl.flock(holder, fcntl.LOCK_UN)
+        holder.close()
 
 
 def test_bulk_register_reports_summary_and_skips_comments(mocker, capsys, tmp_path):

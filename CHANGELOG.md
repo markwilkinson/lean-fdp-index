@@ -7,16 +7,26 @@ for the full reasoning behind each decision.
 
 ### Added
 - FAIR Champion QC (decision #22): an operator-configured Benchmarking Algorithm can now
-  be attached to ingestion (`LEAN_FDP_INDEX_QC_CONFIG`). Each Champion Condition is mapped
-  to a severity (`mandatory` -> reject, `warn` -> accept with warning) and the resource
-  type(s) it governs; Champion itself decides pass/fail, Lean-FDP-Index only routes that
-  verdict into its own existing accept/warn/reject machinery. No cascading - a rejected
-  sub-resource doesn't affect its parent's own verdict, but the parent picks up a summary
-  warning noting how many of its discovered sub-resources didn't make it in, since
-  fire-and-forget registration gives a publisher no other way to find out. Champion being
-  unreachable degrades gracefully - QC is simply skipped for that run. Admin UI: a
-  homepage footer link to the algorithm's landing page, and a per-entry "Reproduce" button
-  that opens Champion's own rendered report for that resource in a new tab.
+  be attached to ingestion (`LEAN_FDP_INDEX_QC_CONFIG`). Every Champion Condition relevant
+  to a resource's type (its own `types` list, or the literal `"default"` meaning "every
+  type") is evaluated independently, each with its own severity (`mandatory` -> reject,
+  `warn` -> accept with warning) - Champion itself decides pass/fail per Condition,
+  Lean-FDP-Index only routes those verdicts into its own existing accept/warn/reject
+  machinery, and only ever reports on Conditions actually relevant to that resource (a
+  DataService-only Condition is simply never evaluated or mentioned for a Dataset). No
+  cascading - a rejected sub-resource doesn't affect its parent's own verdict, but the
+  parent picks up a summary warning noting how many of its discovered sub-resources didn't
+  make it in, since fire-and-forget registration gives a publisher no other way to find
+  out. Champion being unreachable degrades gracefully - QC is simply skipped for that run.
+  Admin UI: a homepage footer link to the algorithm's landing page, and a per-entry
+  "Reproduce" button that opens Champion's own rendered report for that resource in a new
+  tab.
+- `recheck-all` (decision #23) now only rechecks entries whose own `last_checked` is at
+  least 48h old (`--force` to recheck everything regardless, e.g. after a QC config
+  change), and the cron that invokes it moved from daily to hourly - so staggered entries
+  get caught close to when they're actually due, and no single run's batch (or Champion
+  QC load) balloons the way a once-daily sweep over a large index would. An OS-level
+  advisory lock guards against two overlapping runs regardless.
 
 ### Changed
 - A warning's text may now carry a trailing `(guidance: <url>)` suffix (Champion's own

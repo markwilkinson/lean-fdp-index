@@ -28,6 +28,26 @@ def test_should_not_delete_after_exactly_seven_days():
     assert scheduler.should_delete(entry, NOW) is False
 
 
+def test_due_for_recheck_never_checked_is_due():
+    entry = RegistryEntry(uri="u", url="x", last_checked=None)
+    assert scheduler.due_for_recheck(entry, NOW) is True
+
+
+def test_due_for_recheck_recently_checked_is_not_due():
+    entry = RegistryEntry(uri="u", url="x", last_checked=NOW - datetime.timedelta(hours=47))
+    assert scheduler.due_for_recheck(entry, NOW) is False
+
+
+def test_due_for_recheck_at_exactly_the_interval_is_due():
+    entry = RegistryEntry(uri="u", url="x", last_checked=NOW - datetime.timedelta(hours=48))
+    assert scheduler.due_for_recheck(entry, NOW) is True
+
+
+def test_due_for_recheck_well_past_the_interval_is_due():
+    entry = RegistryEntry(uri="u", url="x", last_checked=NOW - datetime.timedelta(days=10))
+    assert scheduler.due_for_recheck(entry, NOW) is True
+
+
 def test_recheck_entry_resets_failures_on_success(mocker):
     """ingest() now owns its own registry upserts (for entry itself and anything it
     discovers) - scheduler.recheck_entry no longer calls registry.upsert_on_success

@@ -68,11 +68,16 @@ def test_load_qc_config_valid(monkeypatch, tmp_path):
 
 
 def _config():
+    """Mirrors the real production qc-config.json shape: C0 and C1 both apply to every
+    resource type (severity mandatory), C2 is only ever relevant to a DataService
+    (severity warn) - so more than one condition can be simultaneously relevant to the
+    same resource (C0 and C1 for anything; C0, C1 and C2 together for a DataService)."""
     return champion_qc.ChampionQcConfig(
         algorithm_endpoint="https://champion.example/assess/algorithm/d/abc123",
         landing_page="https://champion.example/algorithms/abc123",
         conditions=[
-            champion_qc.ConditionRule(ref="C1", severity="mandatory", types=[DCAT_CATALOG, "default"]),
+            champion_qc.ConditionRule(ref="C0", severity="mandatory", types=["default"]),
+            champion_qc.ConditionRule(ref="C1", severity="mandatory", types=["default"]),
             champion_qc.ConditionRule(ref="C2", severity="warn", types=[DCAT_DATASERVICE]),
         ],
     )
@@ -103,7 +108,7 @@ def test_run_champion_qc_no_matching_condition_and_no_default_is_noop(mocker):
     post.assert_not_called()
 
 
-def test_run_champion_qc_falls_back_to_default(mocker):
+def test_run_champion_qc_default_applies_universally(mocker):
     _mock_post(mocker, mocker.Mock(
         raise_for_status=lambda: None,
         json=lambda: _champion_response(
@@ -112,7 +117,9 @@ def test_run_champion_qc_falls_back_to_default(mocker):
             [[], []],
         ),
     ))
-    # entity's own type (Dataset) matches nothing explicitly -> falls back to C1 (has "default")
+    # entity's own type (Dataset) matches no explicit type - C0/C1 ("default") are still
+    # relevant (C0 isn't in this mocked response, so it's gracefully skipped), C2 isn't
+    # relevant at all (DataService-only); both C1 and (skipped) C0 pass -> no-op overall.
     result = champion_qc.run_champion_qc(
         _graph_with_type("http://www.w3.org/ns/dcat#Dataset"), ENTITY_URI, _config()
     )
@@ -164,6 +171,55 @@ def test_run_champion_qc_multiple_guidance_pairs_all_appear(mocker):
 
     assert "guidance: https://champion.example/g1" in result.warning
     assert "guidance: https://champion.example/g2" in result.warning
+
+
+def test_run_champion_qc_surfaces_other_failing_conditions_too(mocker):
+    """C1's own formula can be a compound AND over sub-checks (e.g. "(C0 > 0) AND (T1 >
+    0)") - if C0 is what actually failed, its own diagnostic text/guidance must show up
+    too, not just C1's generic one, even though C0 itself isn't in the config at all."""
+    _mock_post(mocker, mocker.Mock(
+        raise_for_status=lambda: None,
+        json=lambda: _champion_response(
+            [{"condition": "C0"}, {"condition": "C1"}, {"condition": "C2"}],
+            ["C0 failed: no distinctive words", "C1 failed", "C2 ok"],
+            [
+                [["https://champion.example/core-guidance", "fix your title"]],
+                [["https://champion.example/l1-guidance", "fix your schema"]],
+                [],
+            ],
+        ),
+    ))
+    result = champion_qc.run_champion_qc(_graph_with_type(DCAT_CATALOG), ENTITY_URI, _config())
+
+    assert result.verdict_override == qc.Verdict.REJECT
+    assert "C1 failed" in result.warning
+    assert "guidance: https://champion.example/l1-guidance" in result.warning
+    assert "C0 failed: no distinctive words" in result.warning
+    assert "guidance: https://champion.example/core-guidance" in result.warning
+    # C2 passed (empty guidance) - must not be mentioned at all.
+    assert "C2 ok" not in result.warning
+
+
+def test_run_champion_qc_mandatory_wins_over_warn_among_relevant_conditions(mocker):
+    """For a DataService, C0/C1 (mandatory, universal) and C2 (warn, DataService-only)
+    are all relevant at once. If a warn-severity condition fails but a mandatory one
+    also fails, the overall result must still be a rejection, not just a warning - and
+    the text should mention both, not just whichever one decided the verdict."""
+    _mock_post(mocker, mocker.Mock(
+        raise_for_status=lambda: None,
+        json=lambda: _champion_response(
+            [{"condition": "C0"}, {"condition": "C1"}, {"condition": "C2"}],
+            ["C0 failed", "C1 ok", "C2 failed: dead endpoint"],
+            [["anything"], [], ["anything"]],
+        ),
+    ))
+    result = champion_qc.run_champion_qc(_graph_with_type(DCAT_DATASERVICE), ENTITY_URI, _config())
+
+    assert result.verdict_override == qc.Verdict.REJECT
+    assert "C0 failed" in result.warning
+    assert "C2 failed: dead endpoint" in result.warning
+    # C1 passed - must not be mentioned.
+    assert "C1 ok" not in result.warning
 
 
 def test_run_champion_qc_condition_passes_is_noop(mocker):

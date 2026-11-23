@@ -168,12 +168,24 @@ by the resource's own URI), on a separate, public, anonymous, read-only SPARQL e
 https://your-index.example/sparql
 ```
 
+This is a real, standards-compliant **SPARQL 1.1 Protocol** endpoint (query only - there is no
+public SPARQL Update anywhere) - confirmed end-to-end with a generic SPARQL client library
+(Python's `SPARQLWrapper`), not just hand-written `curl` calls, so any standard SPARQL tooling
+(a triple-store browser, a SPARQL client library in any language, `rdflib`'s own `SPARQLStore`)
+can point at it directly and get correct results.
+
+**Use POST, not GET.** The production deployment's Cloudflare proxy rejects some well-formed
+multi-line queries over GET with `400 Bad Request` (confirmed: the underlying endpoint itself
+handles them fine - this is Cloudflare's own edge layer, not this project's nginx/Virtuoso). A
+Cloudflare-side fix/workaround is a possible future improvement; until then, POST avoids the
+issue entirely and is what the example below uses.
+
 Since every resource has its own named graph, a query over *everything* registered needs to match
 across all of them with `GRAPH ?g { ... }` rather than assuming a single default graph. For example,
 every registered `DataService`'s title and endpoint:
 
 ```sh
-curl -G "https://your-index.example/sparql" \
+curl "https://your-index.example/sparql" \
   -H "Accept: application/sparql-results+json" \
   --data-urlencode 'query=PREFIX dcat: <http://www.w3.org/ns/dcat#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
@@ -186,6 +198,9 @@ SELECT ?dataService ?title ?endpointURL WHERE {
 }
 ORDER BY ?title'
 ```
+
+(`curl` without `-G` sends `--data-urlencode` as a POST body, `application/x-www-form-urlencoded`
+by default - exactly the SPARQL 1.1 Protocol's POST form.)
 
 ```json
 {

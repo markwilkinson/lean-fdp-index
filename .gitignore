@@ -6,15 +6,15 @@ htmlcov/
 *.egg-info/
 .venv/
 
-# Production FDP Index audits (ERDERA: 2026-10-23, re-runs 2026-11-20/21; more Indexes
-# to follow) - not part of this project's software, kept local-only (contains partner-
-# identifying findings and contact info not meant for a repo). audit_healthy_urls.txt
-# here is the derived bulk-register input list for whichever Index was last audited.
-backup/
-healthy/
-dead/
-flagged/
-report/
+# Production FDP Index audits - not part of this project's software, kept local-only
+# (contains partner-identifying findings and contact info not meant for a repo). One
+# top-level folder per audited Index, each with its own healthy/dead/flagged/backup/report
+# subfolders (same shape audit_vp_index.py writes) - erdera/ is the ERDERA VP Index
+# (2026-10-23, re-runs 2026-11-20/21), germplasm/ is the next one being migrated.
+# <index>/report/audit_healthy_urls.txt is the derived bulk-register input list for that
+# Index.
+erdera/
+germplasm/
 
 # Virtuoso sandbox runtime state - binary DB files, not source. docker-compose recreates
 # this directory on `up` if it's missing.

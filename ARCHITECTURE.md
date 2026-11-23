@@ -20,7 +20,7 @@ folder, whose HANDOFF.md documents a multi-month saga of registry persistence bu
 and retry storms, entirely caused by having to *fake* a reference-implementation-compatible
 push-ping on behalf of FDPs that were never built to do that).
 
-An audit of the live production Index on 2026-10-23 (see `report/` in this repo) confirmed the scale
+An audit of the live production Index on 2026-10-23 (see `erdera/report/` in this repo) confirmed the scale
 of the problem directly: 8 of 32 registered entries carried zero usable metadata, and 73 of 121
 `dcat:DataService` records were dead.
 
@@ -145,7 +145,7 @@ fetched graph at all — are rejected outright, nothing is stored. Anything shor
 individual dead `DataService`(s) inside an otherwise-good bundle) is **accepted**, with the problem
 recorded as a warning in the registry status rather than blocking ingestion.
 
-QC reuses the exact methodology developed for the production-Index audit (`report/` in this repo):
+QC reuses the exact methodology developed for the production-Index audit (`erdera/report/` in this repo):
 empty-harvest detection, per-`DataService` liveness check via `endpointURL` (or `landingPage` for
 the `DataService2` convention, per the EJP-RD "algorithmic/plotting service" distinction) with
 `dct:type` captured, and a sanity check that the registered URI is actually a subject in the fetched
@@ -390,7 +390,7 @@ API beyond the one authenticated ingestion endpoint.
 
 Built and verified in a local sandbox first (`sandbox/docker-compose.yml`, plain
 `openlink/virtuoso-opensource-7:latest`), not against production. The 2026-10-23 production-Index
-audit (`backup/`, local-only, gitignored) supplied realistic test fixtures covering the full range
+audit (`erdera/backup/`, local-only, gitignored) supplied realistic test fixtures covering the full range
 of healthy/dead/bundled/single-resource/partial-failure cases; the small subset the test suite
 actually needs is copied into tracked `tests/fixtures/`. The production Index was not touched by
 any of this work - confirmed anonymous SPARQL writes are rejected, and all writes went through the
@@ -420,7 +420,7 @@ sandbox's own privileged Digest-auth connection.
 ## Open / deferred decisions
 
 - **Migration of the current 24 healthy production entries into the new store** is deliberately
-  deferred — to be done as part of sandbox testing (re-register fresh from `backup/` vs. a bulk
+  deferred — to be done as part of sandbox testing (re-register fresh from `erdera/backup/` vs. a bulk
   import), not as a production cutover decision made now.
 - **The "no crawler" / per-file-registration model (decision #1)** is adopted provisionally; revisit
   if it proves awkward in practice.
@@ -837,8 +837,18 @@ the deployed app would do. `--execute` performs real deletions via the existing
 authenticated `/entries/delete` endpoint - deliberately not run for real yet, pending the
 two prerequisites above.
 
-## Punch list before this can run anywhere real (last updated 2026-10-31)
+## Punch list before this can run anywhere real (last updated 2026-11-23)
 
+- **Cloudflare rejects some well-formed multi-line `GET /sparql` queries with `400`.**
+  Confirmed 2026-11-23 with a generic SPARQL client (Python's `SPARQLWrapper`), isolated by
+  testing the identical request through production (Cloudflare-fronted) versus directly
+  against the local dev stack (nginx+Virtuoso, no Cloudflare) - the latter returns a correct
+  `200`, so this is Cloudflare's own edge rejecting a raw newline inside a GET query string
+  (e.g. a `PREFIX` line, which most SPARQL tooling emits by default), not this project's
+  nginx config or Virtuoso itself. Not a CORS issue either - CORS is browser-enforced and
+  has no effect on `curl`/`SPARQLWrapper`, which is all that was used to reproduce this.
+  Documented as "use POST, not GET" in `API.md`/`openapi.yaml` for now; a Cloudflare-side
+  fix/workaround (if one exists) is still to be investigated.
 - **Registration (`POST /`) has no rate limiting.** Decision #13 made it unauthenticated to match
   the reference implementation's own signature exactly, but did not add the rate limiting that
   implementation relies on instead of a key. Anyone who can reach this Index can trigger an

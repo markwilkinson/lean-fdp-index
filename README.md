@@ -8,11 +8,11 @@ go on a real server; [CHANGELOG.md](CHANGELOG.md) for what changed in each relea
 [API.md](API.md) for how to register/list/re-check/delete entries (also served live, as an OpenAPI
 spec, at `GET /openapi.yaml`).
 
-The 2026-10-23 audit of the current production Index that motivated this project (`backup/`,
-`healthy/`, `dead/`, `report/`) is intentionally **not** in this repo - it names specific partner
-organizations' broken infrastructure and stays local-only. `tests/fixtures/` holds just the small
-subset of that data (each site's own public RDF, not the audit's judgment) needed to run the tests
-from a fresh clone.
+The 2026-10-23 audit of the current production Index that motivated this project
+(`erdera/{backup,healthy,dead,report}/` - one such folder per Index audited; `germplasm/` is the
+next one) is intentionally **not** in this repo - it names specific partner organizations' broken
+infrastructure and stays local-only. `tests/fixtures/` holds just the small subset of that data
+(each site's own public RDF, not the audit's judgment) needed to run the tests from a fresh clone.
 
 ## Development setup
 

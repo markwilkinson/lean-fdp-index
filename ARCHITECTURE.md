@@ -732,9 +732,15 @@ matched to `conditions[i]["condition"]` by reference (e.g. `"C1"`).
 optional config in this project) mapping each Condition reference to a **severity**
 (`mandatory` -> reject, `warn` -> accept with warning - error treated the same as fail,
 for either) and a list of full resource-type URIs it governs, with the literal string
-`"default"` as a fallback member. Type URIs are spelled out in full, not CURIEs -
-user's explicit correction: "we don't know how people are going to use namespaces," so
-there's no prefix-expansion table to get wrong or extend.
+`"default"` meaning "applies to every resource type, unconditionally" - not a
+fallback-of-last-resort. **More than one Condition can be relevant to the same resource
+at once** (e.g. a `default` Condition and a `DataService`-only one both apply to a
+DataService); each relevant Condition is evaluated independently, and the overall
+verdict is the worst severity among the relevant Conditions that actually failed
+(`mandatory` beats `warn`) - there is no "pick exactly one Condition" rule anywhere, the
+config's own `types` lists decide relevance completely. Type URIs are spelled out in
+full, not CURIEs - user's explicit correction: "we don't know how people are going to
+use namespaces," so there's no prefix-expansion table to get wrong or extend.
 
 `ingest.py` calls `champion_qc.run_champion_qc()` right after the existing `qc.run_qc()`
 (only when that hasn't already rejected), mutating the same `QcReport` in place via a
@@ -815,26 +821,25 @@ showed 35 reject / 22 warn / 6 pass / 1 transient network error. The backlog gen
 needs attention before enforcement goes live, which is now expected and tracked, not a
 surprise discovered the hard way after deployment.
 
-**Work paused here, 2026-11-21**, to let two prerequisites land first:
-- The w3id.org `FAIR-Champion/*` 307 fix (user is custodian; the PR reviewer, Daniel, is
-  unavailable until Monday at the earliest).
-- The user adding genuine baseline-quality Core Tests to Champion itself (title length,
-  description length, `contactPoint` completeness, etc. - beyond plain ERDERA SHACL
-  conformance) before coming back to validate the integration against a fuller, more
-  representative test battery - these will become the clear, agreed expectations every
-  onboarded resource is held to.
+**Work paused 2026-11-21**, to let two prerequisites land first: the w3id.org
+`FAIR-Champion/*` 307 fix, and the user adding genuine baseline-quality Core Tests to
+Champion itself (beyond plain ERDERA SHACL conformance) so the integration could be
+validated against the real, intended test battery rather than one placeholder algorithm.
+**Both landed 2026-11-22/23** (w3id.org PR merged; the `erdera_vp_core_quality` Core Test
+deployed and referenced from the Algorithm spreadsheet) and work resumed - see the
+germplasm validation below.
 
 The staggering/queueing concern raised earlier - running Champion QC synchronously on every
 single `ingest()` call, including the nightly `recheck-all` cron iterating every registered
 entry, doesn't scale once an index holds hundreds of entries - is resolved by decision #23
 below.
 
-The one-off audit/cleanse script (`audit_champion_qc.py`, repo root, untracked - same
-treatment as `audit_vp_index.py`) is dry-run by default and reuses the exact production
-`champion_qc.run_champion_qc` code path, so its predictions are guaranteed to match what
-the deployed app would do. `--execute` performs real deletions via the existing
-authenticated `/entries/delete` endpoint - deliberately not run for real yet, pending the
-two prerequisites above.
+The one-off audit/cleanse script (`audit_champion_qc.py`, repo root) is dry-run by default
+and reuses the exact production `champion_qc.run_champion_qc` code path, so its predictions
+are guaranteed to match what the deployed app would do. `--execute` performs real deletions
+via the existing authenticated `/entries/delete` endpoint. (`audit_vp_index.py`, also in the
+repo root, is an unrelated one-off audit of the production ERDERA VP Index's own site/service
+liveness - not part of this Champion QC work, and not tracked in this repo.)
 
 A real live audit of the germplasm Index (2026-11-23, 77 entries) initially came back 74
 rejected - alarming, but verified (not a bug): every single rejection traced back to L1
@@ -847,6 +852,32 @@ required to recommended for L1; it remains genuinely required for L2 DataService
 here - retroactively failing publishers for a requirement they were never actually given
 would have been exactly the kind of "rug-pull" (the user's own term) this project's QC
 design is meant to avoid inflicting silently.
+
+A second full re-audit (still 2026-11-23, after the `landingPage` fix) found `dcat:keyword`
+missing on most of the same backlog - genuinely a requirement that should exist (unlike
+`landingPage`), but, same root cause, never actually enforced by the SHACL profile partners
+were given. Treated differently from `landingPage` on purpose: temporarily commented out of
+`erdera_core_vp_metadata.rb` (not permanently loosened) while the user hand-patches the
+existing backlog, to be re-enabled once that's done - see
+`feedback_avoid_rug_pulling_publishers` (this project's memory) for the general principle
+this follows. A separate, unrelated crash bug was also found and fixed upstream in the same
+pass: `erdera_vp_core_quality.rb`'s `predicates.map` had been accidentally split across two
+lines (`pred`/`icates.map`), making the CORE test 500 on every call.
+
+Final re-audit (2026-11-25) against germplasm's 28 originally-rejected entries, after the
+user manually patched the backlog by hand, confirmed: 22 entries now pass every Condition
+relevant to their own type; 4 were fixed live during this session's validation (their
+description had been a verbatim or near-verbatim restatement of the title, contributing no
+new distinctive words - the exact failure CORE is designed to catch); the remaining 2 are
+each FDP's own root `DataService` record, still failing `T1` (missing required metadata)
+for a reason the user has identified as a bug in that FDP's own docker image, pending an
+upgrade on their side - not a Lean-FDP-Index or Champion QC defect. One more quirk surfaced
+and is worth knowing about rather than fixing here: a root `DataService` resource can serve
+byte-identical content whether requested with or without a trailing slash (no HTTP redirect
+to normalize the two), while the RDF inside always names its own subject without the slash -
+so testing such a resource by hand *with* a trailing slash gives a false "metadata not
+found," even though the automated pipeline (which uses the registry's own stored, slash-free
+URI string) is unaffected.
 
 ### 23. `recheck-all` is per-entry-interval-driven, hourly, with an advisory lock against overlap
 
@@ -886,7 +917,7 @@ runs the same `ingest()` pipeline immediately and resets `last_checked` on succe
 like a cron-driven recheck would. The 48h/hourly cron is purely the background safety-net
 sweep for entries nobody proactively re-checked, not the fast path - that's what Ping is for.
 
-## Punch list before this can run anywhere real (last updated 2026-11-23)
+## Punch list before this can run anywhere real (last updated 2026-11-25)
 
 - **Cloudflare rejects some well-formed multi-line `GET /sparql` queries with `400`.**
   Confirmed 2026-11-23 with a generic SPARQL client (Python's `SPARQLWrapper`), isolated by

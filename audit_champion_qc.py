@@ -124,11 +124,19 @@ def main():
             graph = fetch_graph(args.base_url, uri)
         except requests.RequestException as ex:
             counts["error"] += 1
-            rows.append({"uri": uri, "type": entry.get("type"), "outcome": "error", "detail": f"could not fetch graph: {ex}"})
+            rows.append({
+                "uri": uri, "type": entry.get("type"), "outcome": "error",
+                "detail": f"could not fetch graph: {ex}", "champion_seconds": "",
+            })
             print(f"[{i}/{len(entries)}] ERROR  {uri}: {ex}")
             continue
 
+        # Seconds spent in run_champion_qc() itself - the real Champion round-trip time
+        # (or ~0 for a no_match, which never calls Champion at all) - not the SPARQL
+        # type-fetch above, which is fast/internal and not the scaling risk.
+        champion_start = time.monotonic()
         result = champion_qc.run_champion_qc(graph, uri, config)
+        elapsed = time.monotonic() - champion_start
 
         if result.verdict_override == champion_qc.qc.Verdict.REJECT:
             outcome = "reject"
@@ -146,8 +154,11 @@ def main():
             detail = ""
 
         counts[outcome] += 1
-        rows.append({"uri": uri, "type": entry.get("type"), "outcome": outcome, "detail": detail})
-        print(f"[{i}/{len(entries)}] {outcome.upper():8s} {entry.get('type') or '?':12s} {uri}")
+        rows.append({
+            "uri": uri, "type": entry.get("type"), "outcome": outcome, "detail": detail,
+            "champion_seconds": f"{elapsed:.2f}",
+        })
+        print(f"[{i}/{len(entries)}] {outcome.upper():8s} {elapsed:5.2f}s {entry.get('type') or '?':12s} {uri}")
 
         if args.execute and outcome == "reject":
             try:
@@ -161,7 +172,7 @@ def main():
             time.sleep(args.sleep)
 
     with open(args.report, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=["uri", "type", "outcome", "detail"])
+        writer = csv.DictWriter(f, fieldnames=["uri", "type", "outcome", "detail", "champion_seconds"])
         writer.writeheader()
         writer.writerows(rows)
 
@@ -172,6 +183,14 @@ def main():
         print(f"Deleted {len(deleted)} entries.")
     else:
         print(f"DRY RUN - nothing was deleted. {counts['reject']} entries would be deleted with --execute.")
+
+    real_calls = [float(r["champion_seconds"]) for r in rows if r["outcome"] not in ("no_match", "error")]
+    if real_calls:
+        print(
+            f"Champion call timing ({len(real_calls)} real calls): "
+            f"total {sum(real_calls):.1f}s, mean {sum(real_calls) / len(real_calls):.2f}s, "
+            f"min {min(real_calls):.2f}s, max {max(real_calls):.2f}s"
+        )
 
 
 if __name__ == "__main__":

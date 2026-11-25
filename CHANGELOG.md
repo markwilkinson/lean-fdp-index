@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
-## [Unreleased]
+## [0.8.0] - 2026-11-25
 
 ### Added
 - FAIR Champion QC (decision #22): an operator-configured Benchmarking Algorithm can now

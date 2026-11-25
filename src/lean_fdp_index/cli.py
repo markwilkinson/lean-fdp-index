@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import fcntl
 import os
 import sys
 
@@ -7,6 +8,7 @@ from . import ingest as ingest_module
 from . import registry, scheduler
 from .qc import Verdict
 from .store import VirtuosoStore
+DEFAULT_RECHECK_LOCK_PATH = "/tmp/lean-fdp-index-recheck-all.lock"
 
 
 def _store_from_env() -> VirtuosoStore:
@@ -79,21 +81,50 @@ def cmd_bulk_register(args) -> int:
 
 
 def cmd_recheck_all(args) -> int:
-    store = _store_from_env()
-    entries = registry.list_entries(store)
-    now = datetime.datetime.now()
+    """The cron body (decision #23) - runs hourly, but by default only actually
+    rechecks entries whose own `last_checked` is at least `RECHECK_INTERVAL_HOURS` old,
+    not every entry every time. Entries were registered (and last rechecked) at
+    different times to begin with, so their due times are already spread across the
+    day on their own - no artificial staggering logic needed, just a cron that fires
+    often enough to catch each one close to when it's actually due. `--force` bypasses
+    that and rechecks everything regardless of age, for a manual full sweep (e.g. right
+    after a QC config change).
 
-    kept, deleted = 0, 0
-    for entry in entries:
-        action = scheduler.recheck_entry(entry, store, now)
-        print(f"{action:7s} {entry.uri} (failures={entry.consecutive_failures})")
-        if action == "deleted":
-            deleted += 1
-        else:
-            kept += 1
+    The lock itself is a plain OS-level advisory lock (released automatically by the
+    kernel if the holding process dies, crash or kill -9 alike - no stale-lock cleanup
+    needed) - guards against the cron firing this again while a previous run is still
+    in progress. LEAN_FDP_INDEX_RECHECK_LOCK defaults to a path under /tmp, the
+    container's own tmpfs mount, wiped on every restart - exactly the right lifetime,
+    since a restart means no process survived to hold the lock anyway."""
+    lock_path = os.environ.get("LEAN_FDP_INDEX_RECHECK_LOCK", DEFAULT_RECHECK_LOCK_PATH)
+    lock_file = open(lock_path, "w")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("recheck-all is already running elsewhere - skipping this run.", file=sys.stderr)
+        return 0
 
-    print(f"\n{len(entries)} checked, {kept} kept, {deleted} deleted")
-    return 0
+    try:
+        store = _store_from_env()
+        now = datetime.datetime.now()
+        entries = registry.list_entries(store)
+        if not args.force:
+            entries = [e for e in entries if scheduler.due_for_recheck(e, now)]
+
+        kept, deleted = 0, 0
+        for entry in entries:
+            action = scheduler.recheck_entry(entry, store, now)
+            print(f"{action:7s} {entry.uri} (failures={entry.consecutive_failures})")
+            if action == "deleted":
+                deleted += 1
+            else:
+                kept += 1
+
+        print(f"\n{len(entries)} checked, {kept} kept, {deleted} deleted")
+        return 0
+    finally:
+        fcntl.flock(lock_file, fcntl.LOCK_UN)
+        lock_file.close()
 
 
 def main(argv=None) -> int:
@@ -111,7 +142,13 @@ def main(argv=None) -> int:
     p_bulk.add_argument("file", help="Path to a text file of URLs, one per line")
     p_bulk.set_defaults(func=cmd_bulk_register)
 
-    p_recheck = sub.add_parser("recheck-all", help="Re-run the ingest pipeline for every registered entry (the cron body)")
+    p_recheck = sub.add_parser(
+        "recheck-all", help="Re-run the ingest pipeline for every entry due for its periodic recheck (the cron body)"
+    )
+    p_recheck.add_argument(
+        "--force", action="store_true",
+        help="Recheck every entry regardless of when it was last checked, not just the ones currently due",
+    )
     p_recheck.set_defaults(func=cmd_recheck_all)
 
     args = parser.parse_args(argv)

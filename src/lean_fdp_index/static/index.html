@@ -61,6 +61,16 @@
     font-size: 0.85rem;
     color: var(--ink-2);
   }
+  /* FAIR Champion QC footer link (decision #22) - same degrade-to-nothing-shown
+     posture as #ack-block above; empty unless LEAN_FDP_INDEX_QC_CONFIG is set. */
+  #qc-block:empty { display: none; }
+  #qc-block {
+    margin-top: 0.8rem;
+    font-size: 0.85rem;
+    color: var(--ink-2);
+  }
+  #qc-block a { color: var(--jade-ink); }
+  .guidance-link { margin-left: 0.3rem; font-size: 0.8rem; }
   h1 {
     font-size: 1.7rem;
     font-weight: 600;
@@ -231,7 +241,7 @@
     <col style="width: 13rem">
     <col style="width: 8rem">
     <col style="width: 4rem">
-    <col style="width: 10rem">
+    <col style="width: 13rem">
   </colgroup>
   <thead>
     <tr>
@@ -257,11 +267,17 @@
 
 <footer><a href="/openapi.yaml">OpenAPI spec</a></footer>
 <div id="ack-block"><!--BRANDING_FOOTER--></div>
+<div id="qc-block"><!--CHAMPION_QC_FOOTER--></div>
 </div>
 
 <script>
 const KEY_STORAGE = "lean_fdp_index_api_key";
 const PAGE_SIZE = 50;
+// Operator-configured FAIR Champion assess-algorithm endpoint (decision #22) - null
+// unless LEAN_FDP_INDEX_QC_CONFIG is set, in which case the "Reproduce" button below
+// is shown. Substituted server-side (app.py's index()), not fetched, same mechanism
+// as branding.
+const CHAMPION_ALGORITHM_ENDPOINT = CHAMPION_ALGORITHM_ENDPOINT_PLACEHOLDER;
 let currentOffset = 0;
 let currentSort = "title";
 let currentOrder = "asc";
@@ -362,13 +378,49 @@ function renderPager(total) {
   document.getElementById("next-page").disabled = currentOffset + PAGE_SIZE >= total;
 }
 
+// A warning may carry a trailing "(guidance: <url>)" suffix (champion_qc.py's own
+// convention - a string convention, not a schema change, specifically so `warnings`
+// stays plain string[] everywhere). The tooltip (native title attribute) can't render
+// a link at all, so any guidance URLs are pulled out and shown as their own small
+// links next to the warning badge instead - see ARCHITECTURE.md decision #22.
+const GUIDANCE_RE = /\(guidance: (https?:\/\/[^\s)]+)\)/g;
+
+function guidanceLinksFor(warnings) {
+  const urls = new Set();
+  for (const w of warnings) {
+    for (const m of w.matchAll(GUIDANCE_RE)) urls.add(m[1]);
+  }
+  return [...urls]
+    .map((u) => `<a class="guidance-link" href="${escapeHtml(u)}" target="_blank" rel="noopener">guidance&#8599;</a>`)
+    .join("");
+}
+
+// Client-side auto-submitting form straight to Champion's own assess-algorithm
+// endpoint (decision #22) - a real navigation (method=post, target=_blank), not a
+// fetch, so this never touches CORS: the browser just opens Champion's own rendered
+// report in a new tab, with no backend route of our own needed at all.
+function reproduceWithChampion(uri) {
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = CHAMPION_ALGORITHM_ENDPOINT;
+  form.target = "_blank";
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "guid";
+  input.value = uri;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
 function renderTable(entries) {
   const tbody = document.querySelector("#entries tbody");
   tbody.innerHTML = "";
   for (const e of entries) {
     const tr = document.createElement("tr");
     const warnings = e.warnings && e.warnings.length
-      ? `<span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>`
+      ? `<span class="warn-count" title="${escapeHtml(e.warnings.join("\n"))}">&#9888; ${e.warnings.length}</span>${guidanceLinksFor(e.warnings)}`
       : '<span class="muted">none</span>';
     tr.innerHTML = `
       <td>${e.title
@@ -381,9 +433,12 @@ function renderTable(entries) {
       <td>${e.consecutive_failures}</td>
       <td class="col-actions">
         <button data-action="ping">Ping</button>
+        ${CHAMPION_ALGORITHM_ENDPOINT ? '<button data-action="reproduce">Reproduce</button>' : ""}
         <button data-action="delete">Delete</button>
       </td>`;
     tr.querySelector('[data-action="ping"]').addEventListener("click", () => pingEntry(e.uri));
+    const reproduceButton = tr.querySelector('[data-action="reproduce"]');
+    if (reproduceButton) reproduceButton.addEventListener("click", () => reproduceWithChampion(e.uri));
     tr.querySelector('[data-action="delete"]').addEventListener("click", () => deleteEntry(e.uri));
     tbody.appendChild(tr);
   }

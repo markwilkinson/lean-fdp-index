@@ -5,6 +5,7 @@ from .qc import Verdict
 
 MAX_CONSECUTIVE_FAILURES = 3
 MAX_DAYS_SINCE_SUCCESS = 7
+RECHECK_INTERVAL_HOURS = 48
 
 
 def should_delete(entry: registry.RegistryEntry, now: datetime.datetime) -> bool:
@@ -13,6 +14,23 @@ def should_delete(entry: registry.RegistryEntry, now: datetime.datetime) -> bool
     if entry.last_success is not None and (now - entry.last_success).days > MAX_DAYS_SINCE_SUCCESS:
         return True
     return False
+
+
+def due_for_recheck(entry: registry.RegistryEntry, now: datetime.datetime) -> bool:
+    """Whether `entry` is due for its periodic recheck - `last_checked` is far enough in
+    the past, or missing entirely (never actually checked yet, shouldn't happen in
+    practice but treated as overdue rather than skipped if it ever does).
+
+    Deliberately keyed off each entry's *own* `last_checked` rather than "recheck
+    everything once a day" - entries were registered (and last [re]checked) at
+    different times to begin with, so their due times land spread across the day on
+    their own, without any artificial staggering logic. This only matters once the cron
+    that calls it also runs more often than the interval itself (hourly, for a 48h
+    interval) - otherwise every entry would still just pile up at the one time the cron
+    happens to fire, interval or not."""
+    if entry.last_checked is None:
+        return True
+    return (now - entry.last_checked) >= datetime.timedelta(hours=RECHECK_INTERVAL_HOURS)
 
 
 def recheck_entry(

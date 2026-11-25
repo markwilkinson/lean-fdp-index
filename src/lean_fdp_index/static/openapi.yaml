@@ -394,7 +394,13 @@ components:
           type: array
           items:
             type: string
-          description: QC warnings from the most recent successful check (e.g. a dead DataService).
+          description: >
+            QC warnings from the most recent successful check (e.g. a dead DataService).
+            A warning produced by an operator-configured FAIR Champion QC check (decision
+            #22) may carry a trailing "(guidance: <url>)" suffix - a plain string
+            convention, not a separate field, so this stays string[] either way; the
+            admin UI renders that suffix as a separate clickable link next to the
+            warning badge.
 
     Error:
       type: object

@@ -709,7 +709,215 @@ from the registry's own data, not arbitrary end-user text) - escaped via
 "Display all" (clearing an active search) is the project's own brand block (mark +
 title) - standard "click the logo to go home" behavior, not a separate button.
 
-## Punch list before this can run anywhere real (last updated 2026-11-23)
+### 22. FAIR Champion QC: Conditions (not raw test results) decide reject/warn, with per-condition severity
+
+Added 2026-11-21, user request: attach a FAIR Champion (OSTrails/EOSC) Benchmarking
+Algorithm to ingestion, so a registration can be rejected or warned based on what that
+algorithm reports - without Lean-FDP-Index ever re-implementing Champion's own pass/fail
+logic, and without the two systems disagreeing about a verdict.
+
+Champion always runs every Test/Condition in an algorithm unconditionally - there is no
+server-side way to ask it to skip tests for a given resource type (confirmed by tracing
+`Algorithm#run_tests`/`#process_resultset` in Champion's own `lib/algorithm.rb`), so any
+resource-type filtering has to happen on our side. The decision unit is Champion's
+**Condition** (an aggregate boolean formula over tests, e.g. `(T1 > 0) AND (T2 > 0)`),
+not the raw per-test `test_results` - deliberately, so Lean-FDP-Index never duplicates
+whatever pass/fail logic an algorithm's author already encoded there. A Condition's
+pass/fail state isn't an explicit boolean in Champion's response; it's read from
+`guidances[i]` being empty (pass) or a non-empty list of `[url, text]` pairs (fail),
+matched to `conditions[i]["condition"]` by reference (e.g. `"C1"`).
+
+`champion_qc.py` (new module) loads an optional, operator-supplied JSON config
+(`LEAN_FDP_INDEX_QC_CONFIG`, same degrade-to-nothing-when-absent posture as every other
+optional config in this project) mapping each Condition reference to a **severity**
+(`mandatory` -> reject, `warn` -> accept with warning - error treated the same as fail,
+for either) and a list of full resource-type URIs it governs, with the literal string
+`"default"` meaning "applies to every resource type, unconditionally" - not a
+fallback-of-last-resort. **More than one Condition can be relevant to the same resource
+at once** (e.g. a `default` Condition and a `DataService`-only one both apply to a
+DataService); each relevant Condition is evaluated independently, and the overall
+verdict is the worst severity among the relevant Conditions that actually failed
+(`mandatory` beats `warn`) - there is no "pick exactly one Condition" rule anywhere, the
+config's own `types` lists decide relevance completely. Type URIs are spelled out in
+full, not CURIEs - user's explicit correction: "we don't know how people are going to
+use namespaces," so there's no prefix-expansion table to get wrong or extend.
+
+`ingest.py` calls `champion_qc.run_champion_qc()` right after the existing `qc.run_qc()`
+(only when that hasn't already rejected), mutating the same `QcReport` in place via a
+small `_apply_champion_qc()` helper - a `mandatory` failure sets `Verdict.REJECT` so the
+*existing* REJECT short-circuit and `failure_log.log_failure()` call handle it with zero
+new code; a `warn` failure appends to `report.warnings` and upgrades
+`ACCEPT -> ACCEPT_WITH_WARNING`, the same idiom already used for the
+`resolved_via_isdefinedby` warning. Split entities (`_split_bundled_entities`) get the
+identical treatment, checked before anything is stored - a rejected split entity never
+ends up with an orphaned graph and no registry entry, matching the main path's own
+REJECT-before-store posture.
+
+**No cascading, by explicit user decision**: "I am loathe to suddenly try to keep track
+of the dcat hierarchy, and I am loathe to put a warning on an object that is, in fact,
+internally consistent." Each discovered entity is judged entirely on its own; a rejected
+sub-resource never affects its parent's own verdict. The remaining problem - fire-and-
+forget registration gives a publisher no other way to learn "2 of your 5 DataServices
+got rejected" - is solved without any persistent hierarchy tracking: at the end of each
+`ingest()` call (which, since it recurses, means at every level of a discovered tree),
+if any entry in that call's own `discovered` list was rejected, the entity's own report
+picks up one summary warning and is re-upserted (`upsert_on_success` is already safe to
+call twice - re-registration already relies on exactly that) - computed fresh per run,
+nothing stored between runs.
+
+Champion being unreachable, erroring, timing out, or a config/algorithm mismatch (the
+configured Condition reference isn't in the response at all) all degrade gracefully to a
+no-op - QC is simply skipped for that run, same posture as every other optional
+operator-config feature here. Champion's own availability must never be the reason a
+registration is rejected.
+
+A warning may carry a trailing `(guidance: <url>)` suffix (Champion's own per-condition
+guidance link) - a plain string convention, not a schema change, so `warnings` stays
+`string[]` everywhere including `openapi.yaml`. Needed because the existing warnings
+tooltip is a native HTML `title` attribute (plain text only, confirmed by reading the
+actual code - an earlier suggestion to put a clickable link inside it was wrong and
+caught before implementation); the admin UI instead regex-extracts that suffix and
+renders a small separate link next to the warning badge, leaving the tooltip untouched.
+
+The homepage footer link ("Quality Control via the FAIR Champion Benchmark: ...") and
+the per-entry "Reproduce" button both reuse config/report data already in hand rather
+than adding new backend routes: the footer link is the config's own static
+`landing_page` field (**v1 simplification** - not a live fetch-and-resolve of the
+Algorithm's own `dcat:landingPage`/Benchmark-override chain from the original design
+sketch; revisit if keeping it in sync by hand proves annoying), and "Reproduce" is a
+client-side auto-submitting `<form method=post target=_blank>` straight to Champion's
+own assess-algorithm endpoint - a real navigation, not a `fetch`, so it never touches
+CORS at all; Champion renders its own report in the new tab.
+
+**Addendum, same day - two real bugs found and fixed before this ever reached production:**
+
+1. `requests.post(..., allow_redirects=True)` (the default) silently demotes a
+   301/302/303 retry to GET, dropping the POST body - only 307/308 preserve the method.
+   Champion's own `w3id.org/FAIR-Champion/...` PIDs currently 302-redirect to their real
+   host (`tools.ostrails.eu`), and the GET route at that same path still returns 200
+   with valid JSON (the endpoint's own OpenAPI spec, not a report) - so this failed
+   *silently*, with no exception anywhere. The very first live audit against production
+   came back "0 rejected, 0 warned, all pass," which was wrong in exactly this way, not
+   evidence of a clean backlog - caught by sanity-checking one known-bad example
+   end-to-end rather than trusting a suspiciously clean result. Fixed with
+   `_post_following_redirects()` in `champion_qc.py` - follows redirects manually,
+   re-POSTing the same body at every hop, regardless of what any given operator's
+   configured `algorithm_endpoint` sits behind. The *real* fix belongs upstream (w3id.org
+   PID rules for `FAIR-Champion/*` should be 307, not 302 - the user is custodian of that
+   record and is making the change; OSTrails' infrastructure is also moving to new hosts
+   when the project ends in January 2027, so these redirects already need to become
+   307/308 for that migration regardless) - this project's own redirect-following stays
+   regardless as defense-in-depth, since an operator's config can point at anything.
+2. `guidances[i]` is a **list** of `[url, text]` pairs, not a bare `[url, text]` pair
+   itself (confirmed against a live response) - `run_champion_qc` was taking `guidance[0]`
+   directly, which (whenever a guidance pair existed) placed the entire first pair into
+   the warning text instead of just its URL. Fixed to iterate every pair, emitting one
+   `(guidance: <url>)` suffix each - the admin UI's own extraction regex already matches
+   globally, so multiple guidance links on one condition now all render correctly.
+
+Re-running the live audit with both fixes in place confirmed the user's original
+instinct: a 64-of-117-entry partial run (stopped early, work paused - see below) already
+showed 35 reject / 22 warn / 6 pass / 1 transient network error. The backlog genuinely
+needs attention before enforcement goes live, which is now expected and tracked, not a
+surprise discovered the hard way after deployment.
+
+**Work paused 2026-11-21**, to let two prerequisites land first: the w3id.org
+`FAIR-Champion/*` 307 fix, and the user adding genuine baseline-quality Core Tests to
+Champion itself (beyond plain ERDERA SHACL conformance) so the integration could be
+validated against the real, intended test battery rather than one placeholder algorithm.
+**Both landed 2026-11-22/23** (w3id.org PR merged; the `erdera_vp_core_quality` Core Test
+deployed and referenced from the Algorithm spreadsheet) and work resumed - see the
+germplasm validation below.
+
+The staggering/queueing concern raised earlier - running Champion QC synchronously on every
+single `ingest()` call, including the nightly `recheck-all` cron iterating every registered
+entry, doesn't scale once an index holds hundreds of entries - is resolved by decision #23
+below.
+
+The one-off audit/cleanse script (`audit_champion_qc.py`, repo root) is dry-run by default
+and reuses the exact production `champion_qc.run_champion_qc` code path, so its predictions
+are guaranteed to match what the deployed app would do. `--execute` performs real deletions
+via the existing authenticated `/entries/delete` endpoint. (`audit_vp_index.py`, also in the
+repo root, is an unrelated one-off audit of the production ERDERA VP Index's own site/service
+liveness - not part of this Champion QC work, and not tracked in this repo.)
+
+A real live audit of the germplasm Index (2026-11-23, 77 entries) initially came back 74
+rejected - alarming, but verified (not a bug): every single rejection traced back to L1
+(`erdera_core_vp_metadata`) requiring `dcat:landingPage`, a field the SHACL profile given to
+partners never actually required. Confirmed directly against one resource's own harvested
+triples (every other L1-required predicate present, only `landingPage` missing) before
+concluding anything. Fixed upstream in `Community-FAIR-Tests` (moved `landingPage` from
+required to recommended for L1; it remains genuinely required for L2 DataServices with no
+`dcat:endpointURL`, which the test already handled correctly) rather than worked around
+here - retroactively failing publishers for a requirement they were never actually given
+would have been exactly the kind of "rug-pull" (the user's own term) this project's QC
+design is meant to avoid inflicting silently.
+
+A second full re-audit (still 2026-11-23, after the `landingPage` fix) found `dcat:keyword`
+missing on most of the same backlog - genuinely a requirement that should exist (unlike
+`landingPage`), but, same root cause, never actually enforced by the SHACL profile partners
+were given. Treated differently from `landingPage` on purpose: temporarily commented out of
+`erdera_core_vp_metadata.rb` (not permanently loosened) while the user hand-patches the
+existing backlog, to be re-enabled once that's done - see
+`feedback_avoid_rug_pulling_publishers` (this project's memory) for the general principle
+this follows. A separate, unrelated crash bug was also found and fixed upstream in the same
+pass: `erdera_vp_core_quality.rb`'s `predicates.map` had been accidentally split across two
+lines (`pred`/`icates.map`), making the CORE test 500 on every call.
+
+Final re-audit (2026-11-25) against germplasm's 28 originally-rejected entries, after the
+user manually patched the backlog by hand, confirmed: 22 entries now pass every Condition
+relevant to their own type; 4 were fixed live during this session's validation (their
+description had been a verbatim or near-verbatim restatement of the title, contributing no
+new distinctive words - the exact failure CORE is designed to catch); the remaining 2 are
+each FDP's own root `DataService` record, still failing `T1` (missing required metadata)
+for a reason the user has identified as a bug in that FDP's own docker image, pending an
+upgrade on their side - not a Lean-FDP-Index or Champion QC defect. One more quirk surfaced
+and is worth knowing about rather than fixing here: a root `DataService` resource can serve
+byte-identical content whether requested with or without a trailing slash (no HTTP redirect
+to normalize the two), while the RDF inside always names its own subject without the slash -
+so testing such a resource by hand *with* a trailing slash gives a false "metadata not
+found," even though the automated pipeline (which uses the registry's own stored, slash-free
+URI string) is unaffected.
+
+### 23. `recheck-all` is per-entry-interval-driven, hourly, with an advisory lock against overlap
+
+Added 2026-11-23, resolving the staggering/queueing concern above. Previously `recheck-all`
+unconditionally rechecked every registered entry once a day (`0 2 * * *`) - fine when a
+recheck was a single fetch, but Champion QC can add several real seconds per entry (measured
+live: ~3.7s for a 3-test algorithm; the user reports some operators configure algorithms with
+up to 22 tests), so a single run over a large index could take long enough to still be
+running when the next day's cron fires - two concurrent sweeps hitting Champion and the
+registry for the same entries at once.
+
+Resolved two ways:
+- `scheduler.due_for_recheck(entry, now)` - an entry is only actually rechecked once
+  `RECHECK_INTERVAL_HOURS` (48, the user's own choice - "closer to the original
+  implementation's behavior" than a shorter interval, since the FDP reference
+  implementation's own Index already rechecks weekly, staggered by deposit time) have
+  passed since its own `last_checked`. Deliberately keyed off each entry's own timestamp,
+  not a global "everyone at once" sweep - entries were registered/last-checked at different
+  times to begin with, so due times land spread across the day on their own, no artificial
+  staggering logic needed. `cli.py`'s `recheck-all` filters to due entries by default; `
+  --force` bypasses the filter for a manual full sweep (e.g. right after a QC config change -
+  used live this session).
+- The cron schedule itself moved from daily to hourly (`deploy/entrypoint.sh`), so staggered
+  due times actually get caught close to when they're due, and each run's own batch (and
+  Champion load) stays small - a daily cron would have bunched everything up at the one time
+  it fires regardless of the per-entry interval.
+- An OS-level advisory lock (`fcntl.flock`, non-blocking) around `cmd_recheck_all`'s body, as
+  a cheap defense-in-depth backstop regardless of how small batches usually are - a second
+  invocation while one is already running logs that and exits cleanly (exit 0) instead of
+  running concurrently. Released automatically by the kernel even on a hard crash/kill, so
+  there's no stale-lock cleanup to get wrong. Lives under `/tmp` (the container's own tmpfs,
+  wiped every restart) deliberately - a restart means no process survived to hold it anyway.
+
+User's own reasoning for not also needing a faster feedback path: a publisher who fixes
+something doesn't have to wait for the cron at all - clicking "Ping" (or re-POSTing) already
+runs the same `ingest()` pipeline immediately and resets `last_checked` on success, exactly
+like a cron-driven recheck would. The 48h/hourly cron is purely the background safety-net
+sweep for entries nobody proactively re-checked, not the fast path - that's what Ping is for.
+
+## Punch list before this can run anywhere real (last updated 2026-11-25)
 
 - **Cloudflare rejects some well-formed multi-line `GET /sparql` queries with `400`.**
   Confirmed 2026-11-23 with a generic SPARQL client (Python's `SPARQLWrapper`), isolated by

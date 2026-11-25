@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from lean_fdp_index import fetch, ingest, qc
+from lean_fdp_index import champion_qc, fetch, ingest, qc
 
 TURTLE = """
 @prefix dcat: <http://www.w3.org/ns/dcat#> .
@@ -202,7 +202,11 @@ def test_traversal_skips_a_failed_child_without_failing_the_parent(mocker):
 
     result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
 
-    assert result.verdict == qc.Verdict.ACCEPT
+    # Not REJECT - the parent itself is fine; it gets a warning noting that one of its
+    # own discovered sub-resources didn't make it in (see ingest()'s parent-notification
+    # logic), not a rejection of its own.
+    assert result.verdict == qc.Verdict.ACCEPT_WITH_WARNING
+    assert any("1 discovered sub-resource" in w for w in result.report.warnings)
     assert len(result.discovered) == 1
     assert result.discovered[0].uri == "https://example.org/dataset/1"
     assert result.discovered[0].verdict == qc.Verdict.REJECT
@@ -269,3 +273,70 @@ def test_traversal_discovered_child_failure_is_also_logged(mocker):
     mock_log.assert_called_once()
     assert mock_log.call_args.args[0] == "https://example.org/dataset/1"
     assert "connection refused" in mock_log.call_args.args[1]
+
+
+def test_champion_mandatory_failure_rejects_the_entity(mocker):
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mocker.patch("lean_fdp_index.ingest.champion_qc.load_qc_config", return_value=mocker.sentinel.config)
+    mocker.patch(
+        "lean_fdp_index.ingest.champion_qc.run_champion_qc",
+        return_value=champion_qc.ChampionQcResult(
+            verdict_override=qc.Verdict.REJECT, warning="C1 failed: no title (guidance: https://x/g)"
+        ),
+    )
+    mock_log = mocker.patch("lean_fdp_index.ingest.failure_log.log_failure")
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert result.verdict == qc.Verdict.REJECT
+    store.put_graph.assert_not_called()
+    mock_log.assert_called_once_with(
+        "https://example.org/catalog/1", "C1 failed: no title (guidance: https://x/g)", mocker.ANY
+    )
+
+
+def test_champion_warn_failure_accepts_with_warning(mocker):
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", return_value=(TURTLE, "turtle"))
+    mocker.patch("lean_fdp_index.ingest.champion_qc.load_qc_config", return_value=mocker.sentinel.config)
+    mocker.patch(
+        "lean_fdp_index.ingest.champion_qc.run_champion_qc",
+        return_value=champion_qc.ChampionQcResult(warning="C2 failed: dead endpoint (guidance: https://x/g)"),
+    )
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert result.verdict == qc.Verdict.ACCEPT_WITH_WARNING
+    assert "C2 failed: dead endpoint (guidance: https://x/g)" in result.report.warnings
+
+
+def test_rejected_discovered_child_leaves_a_notice_on_the_parent(mocker):
+    """A mandatory Champion rejection on a traversal-discovered child must not reject
+    (or silently hide from) the parent that discovered it - the parent still registers,
+    but picks up a warning noting that something it pointed at didn't make it in, since
+    fire-and-forget registration gives the publisher no other way to find out."""
+    fetches = {
+        "https://example.org/catalog/1": (CATALOG_WITH_POINTER, "turtle"),
+        "https://example.org/dataset/1": (DATASET_DOCUMENT, "turtle"),
+    }
+    mocker.patch("lean_fdp_index.ingest.fetch.fetch_rdf", side_effect=lambda u: fetches[u])
+    mocker.patch("lean_fdp_index.ingest.champion_qc.load_qc_config", return_value=mocker.sentinel.config)
+
+    def fake_champion(graph, uri, config, timeout=60):
+        if uri == "https://example.org/dataset/1":
+            return champion_qc.ChampionQcResult(verdict_override=qc.Verdict.REJECT, warning="C1 failed: no title")
+        return champion_qc.ChampionQcResult()
+
+    mocker.patch("lean_fdp_index.ingest.champion_qc.run_champion_qc", side_effect=fake_champion)
+    store = _mock_store()
+
+    result = ingest.ingest("https://example.org/catalog/1", "https://example.org/catalog/1", store)
+
+    assert result.verdict == qc.Verdict.ACCEPT_WITH_WARNING
+    assert any("1 discovered sub-resource" in w for w in result.report.warnings)
+    assert result.discovered[0].verdict == qc.Verdict.REJECT
+    assert result.discovered[0].reason == "C1 failed: no title"
+    # The parent's own registry row is upserted twice here - once early, once again
+    # with the notice - both using the real upsert_on_success, not a second mechanism.
+    assert store.put_graph.call_count == 1  # only the parent's own graph, not the rejected child's

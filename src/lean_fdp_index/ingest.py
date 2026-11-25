@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import rdflib
 from rdflib.namespace import DCTERMS, RDF
 
-from . import beacon, failure_log, fetch, normalize, qc, registry, traverse
+from . import beacon, champion_qc, failure_log, fetch, normalize, qc, registry, traverse
 from .vocab import DCAT, FDP
 
 # Preference order for the human-readable "type" column: the 4 core DCAT types (an
@@ -32,6 +32,22 @@ def _type_of(graph: rdflib.Graph, uri: str) -> str | None:
     if others:
         return _local_name(next(iter(others)))
     return None
+
+
+def _apply_champion_qc(report: qc.QcReport, result: champion_qc.ChampionQcResult) -> None:
+    """Merges a Champion QC result into an existing QcReport in place - reuses the exact
+    same Verdict/warnings machinery as every other QC check here, so a `mandatory`
+    condition failure rejects (via the same REJECT short-circuit every other rejection
+    already goes through) and a `warn` failure upgrades ACCEPT -> ACCEPT_WITH_WARNING
+    exactly like the resolved_via_isdefinedby warning elsewhere in this file does."""
+    if result.verdict_override == qc.Verdict.REJECT:
+        report.verdict = qc.Verdict.REJECT
+        report.reason = result.warning
+    elif result.warning:
+        report.warnings.append(result.warning)
+        if report.verdict == qc.Verdict.ACCEPT:
+            report.verdict = qc.Verdict.ACCEPT_WITH_WARNING
+            report.reason = f"{len(report.warnings)} warning(s) - see warnings list"
 
 
 @dataclass
@@ -96,7 +112,12 @@ def _description_of(graph: rdflib.Graph, uri: str) -> str | None:
 
 
 def _split_bundled_entities(
-    graph: rdflib.Graph, root_uri: str, url: str, store, now: datetime.datetime
+    graph: rdflib.Graph,
+    root_uri: str,
+    url: str,
+    store,
+    now: datetime.datetime,
+    champion_config: champion_qc.ChampionQcConfig | None = None,
 ) -> list[EntityResult]:
     """Every other discoverable entity already described within `graph` (the bundled
     case - no fetch needed, see traverse.describe) gets its own named graph + registry
@@ -112,12 +133,29 @@ def _split_bundled_entities(
         entity_type = _type_of(entity_graph, entity_uri)
         entity_description = _description_of(entity_graph, entity_uri)
         normalize.inject_is_defined_by(entity_graph, entity_uri, url)
-        store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
         report = qc.QcReport(
             verdict=qc.Verdict.ACCEPT,
             reason=f"bundled within {root_uri}",
             triple_count=len(entity_graph),
         )
+        # Split entities get the exact same Champion QC treatment as traversed/directly-
+        # registered ones (see ingest()) - "bundled within a document" is not itself a
+        # pass, matching this file's "every resource... gets its own independently-
+        # tracked registry entry" philosophy regardless of how it was discovered. Checked
+        # before storing anything, so a rejected split entity never ends up with an
+        # orphaned graph and no registry entry (same posture as ingest()'s own REJECT path).
+        _apply_champion_qc(report, champion_qc.run_champion_qc(entity_graph, entity_uri, champion_config))
+        if report.verdict == qc.Verdict.REJECT:
+            failure_log.log_failure(url, report.reason, now)
+            results.append(
+                EntityResult(
+                    uri=entity_uri, url=url, verdict=report.verdict,
+                    title=entity_title, resource_type=entity_type, description=entity_description,
+                    reason=report.reason,
+                )
+            )
+            continue
+        store.put_graph(entity_uri, entity_graph.serialize(format="turtle"))
         registry.upsert_on_success(
             store, entity_uri, url, report, now,
             title=entity_title, resource_type=entity_type, description=entity_description,
@@ -126,6 +164,7 @@ def _split_bundled_entities(
             EntityResult(
                 uri=entity_uri, url=url, verdict=report.verdict,
                 title=entity_title, resource_type=entity_type, description=entity_description,
+                warnings=report.warnings,
             )
         )
     return results
@@ -190,7 +229,13 @@ def ingest(
     resource_type = _type_of(graph, uri)
     description = _description_of(graph, uri)
 
+    champion_config = champion_qc.load_qc_config()
+
     report = qc.run_qc(graph, uri, url_checker, beacon_checker)
+    if report.verdict != qc.Verdict.REJECT:
+        # Champion QC only applies to something our own basic QC hasn't already
+        # rejected - no point assessing a resource we're not going to store anyway.
+        _apply_champion_qc(report, champion_qc.run_champion_qc(graph, uri, champion_config))
     if report.verdict == qc.Verdict.REJECT:
         failure_log.log_failure(url, report.reason, now)
         return IngestResult(
@@ -228,7 +273,7 @@ def ingest(
         store, uri, url, report, now, title=title, resource_type=resource_type, description=description
     )
 
-    discovered = _split_bundled_entities(graph, uri, url, store, now)
+    discovered = _split_bundled_entities(graph, uri, url, store, now, champion_config)
 
     for _parent, _predicate, child in targets:
         child_uri = str(child)
@@ -250,6 +295,22 @@ def ingest(
             )
         )
         discovered.extend(child_result.discovered)
+
+    # Fire-and-forget (decision #19) means a publisher has no other way to learn that
+    # something it pointed at got rejected - no persistent hierarchy tracking needed,
+    # since by this point `discovered` already holds everything found during this one
+    # run. Re-upserts `uri` with the updated report only when there's something new to
+    # say (upsert_on_success is already safe to call again - re-registration relies on
+    # exactly that), so the common all-clear path pays no extra write.
+    rejected = sum(1 for e in discovered if e.verdict == qc.Verdict.REJECT)
+    if rejected:
+        report.warnings.append(f"{rejected} discovered sub-resource(s) were rejected by QC - see /failures for details")
+        if report.verdict == qc.Verdict.ACCEPT:
+            report.verdict = qc.Verdict.ACCEPT_WITH_WARNING
+            report.reason = f"{len(report.warnings)} warning(s) - see warnings list"
+        registry.upsert_on_success(
+            store, uri, url, report, now, title=title, resource_type=resource_type, description=description
+        )
 
     return IngestResult(
         verdict=report.verdict,

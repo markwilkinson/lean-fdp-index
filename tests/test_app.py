@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from lean_fdp_index import champion_qc
 from lean_fdp_index.app import create_app
 from lean_fdp_index.qc import QcReport, Verdict
 from lean_fdp_index.registry import RegistryEntry
@@ -167,6 +168,33 @@ def test_index_page_has_no_branding_by_default(client):
     assert b"<!--BRANDING_LOGO-->" not in r.data
     assert b"<!--BRANDING_FOOTER-->" not in r.data
     assert b'class="project-logo"' not in r.data  # the CSS rule for it is always present, no <img> should be
+
+
+def test_index_page_has_no_champion_qc_by_default(client):
+    r = client.get("/")
+
+    assert b"<!--CHAMPION_QC_FOOTER-->" not in r.data
+    assert b"const CHAMPION_ALGORITHM_ENDPOINT = null;" in r.data
+
+
+def test_index_page_injects_configured_champion_qc(mocker):
+    mocker.patch(
+        "lean_fdp_index.app.champion_qc.load_qc_config",
+        return_value=champion_qc.ChampionQcConfig(
+            algorithm_endpoint="https://champion.example/assess/algorithm/d/abc123",
+            landing_page="https://champion.example/algorithms/abc123",
+            conditions=[],
+        ),
+    )
+    app = create_app(Mock(), api_key="test-key")
+    app.testing = True
+
+    r = app.test_client().get("/")
+
+    assert b"Quality Control via the FAIR Champion Benchmark" in r.data
+    assert b'href="https://champion.example/algorithms/abc123"' in r.data
+    assert b'const CHAMPION_ALGORITHM_ENDPOINT = "https://champion.example/assess/algorithm/d/abc123";' in r.data
+    assert b"<!--CHAMPION_QC_FOOTER-->" not in r.data
 
 
 def test_index_page_injects_configured_branding(mocker):

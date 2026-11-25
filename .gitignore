@@ -43,6 +43,11 @@ deploy/preview-queries.json
 deploy/assets/
 deploy/footer.html
 
+# Real FAIR Champion QC config (ARCHITECTURE.md decision #22) - which Algorithm to call
+# and the Condition/severity/resource-type mapping, not generic to this project.
+# deploy/qc-config.example.json is the tracked placeholder.
+deploy/qc-config.json
+
 # Vendor design-template source (palette/component reference for the admin UI's CSS,
 # 2026-10-30) - not served, not part of the installed package; only its design tokens
 # were adapted into static/index.html's own <style>.

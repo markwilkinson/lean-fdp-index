@@ -17,7 +17,13 @@ set -e
     printenv | grep '^LEAN_FDP_INDEX_'
     echo 'SHELL=/bin/sh'
     echo 'PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/bin'
-    echo '0 2 * * * lean lean-fdp-index recheck-all >> /var/log/cron.log 2>&1'
+    # Hourly, not daily (decision #23) - recheck-all only actually processes entries
+    # whose own last_checked has crossed RECHECK_INTERVAL_HOURS (48h default), so this
+    # just needs to fire often enough to catch each one reasonably close to when it's
+    # due - a daily cron would bunch everything up at the one time it fires regardless
+    # of each entry's own staggered due time, and would also make a single run's own
+    # batch (and Champion QC load, if configured) much larger than it needs to be.
+    echo '0 * * * * lean lean-fdp-index recheck-all >> /var/log/cron.log 2>&1'
 } > /etc/cron.d/lean-fdp-index-recheck
 chmod 0600 /etc/cron.d/lean-fdp-index-recheck
 

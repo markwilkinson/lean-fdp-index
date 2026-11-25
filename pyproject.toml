@@ -1,6 +1,6 @@
 [project]
 name = "lean-fdp-index"
-version = "0.7.0"
+version = "0.8.0"
 description = "Minimal, SPARQL-only FAIR Data Point Index"
 requires-python = ">=3.10"
 dependencies = [

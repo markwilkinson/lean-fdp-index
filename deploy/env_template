@@ -46,3 +46,11 @@ LEAN_FDP_INDEX_VERSION=0.7.0
 # LEAN_FDP_INDEX_LOGO_URL=/assets/your-logo.png
 # LEAN_FDP_INDEX_LOGO_LINK=https://your-project.example.org
 # LEAN_FDP_INDEX_LOGO_ALT=Your Project Name
+
+# Optional FAIR Champion QC (decision #22) - attaches a Champion Benchmarking Algorithm
+# to the ingestion pipeline so a registration can be rejected ("mandatory" severity) or
+# accepted with a warning ("warn" severity) based on what that algorithm reports.
+# Nothing to set here - docker-compose.yml always mounts ./qc-config.json into the
+# container; copy qc-config.example.json to that name and fill in the real algorithm
+# endpoint and Condition/severity/resource-type mapping (gitignored - not generic to
+# this project). An empty or missing file just means no Champion QC runs, not an error.

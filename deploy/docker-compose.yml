@@ -70,12 +70,19 @@ services:
       # footer.html (gitignored).
       - ./assets:/assets:ro
       - ./footer.html:/config/footer.html:ro
+      # Optional FAIR Champion QC (ARCHITECTURE.md decision #22) - same always-mounted,
+      # degrades-to-"no QC this run" posture as preview-queries.json/footer.html above.
+      # qc-config.example.json is the tracked placeholder; real config (which Champion
+      # Algorithm to call, and which Condition governs which resource type at what
+      # severity) goes in qc-config.json (gitignored).
+      - ./qc-config.json:/config/qc-config.json:ro
     env_file: .env
     environment:
       - LEAN_FDP_INDEX_VIRTUOSO_URL=http://virtuoso:8890
       - LEAN_FDP_INDEX_PREVIEW_QUERIES=/config/preview-queries.json
       - LEAN_FDP_INDEX_ASSETS_DIR=/assets
       - LEAN_FDP_INDEX_FOOTER_HTML=/config/footer.html
+      - LEAN_FDP_INDEX_QC_CONFIG=/config/qc-config.json
     networks:
       - backend
     # No `ports:` - only the proxy reaches this, over `backend`.

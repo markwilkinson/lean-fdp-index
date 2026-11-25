@@ -3,6 +3,49 @@
 All notable changes to this project are documented here. See [ARCHITECTURE.md](ARCHITECTURE.md)
 for the full reasoning behind each decision.
 
+## [0.8.0] - 2026-11-25
+
+### Added
+- FAIR Champion QC (decision #22): an operator-configured Benchmarking Algorithm can now
+  be attached to ingestion (`LEAN_FDP_INDEX_QC_CONFIG`). Every Champion Condition relevant
+  to a resource's type (its own `types` list, or the literal `"default"` meaning "every
+  type") is evaluated independently, each with its own severity (`mandatory` -> reject,
+  `warn` -> accept with warning) - Champion itself decides pass/fail per Condition,
+  Lean-FDP-Index only routes those verdicts into its own existing accept/warn/reject
+  machinery, and only ever reports on Conditions actually relevant to that resource (a
+  DataService-only Condition is simply never evaluated or mentioned for a Dataset). No
+  cascading - a rejected sub-resource doesn't affect its parent's own verdict, but the
+  parent picks up a summary warning noting how many of its discovered sub-resources didn't
+  make it in, since fire-and-forget registration gives a publisher no other way to find
+  out. Champion being unreachable degrades gracefully - QC is simply skipped for that run.
+  Admin UI: a homepage footer link to the algorithm's landing page, and a per-entry
+  "Reproduce" button that opens Champion's own rendered report for that resource in a new
+  tab.
+- `recheck-all` (decision #23) now only rechecks entries whose own `last_checked` is at
+  least 48h old (`--force` to recheck everything regardless, e.g. after a QC config
+  change), and the cron that invokes it moved from daily to hourly - so staggered entries
+  get caught close to when they're actually due, and no single run's batch (or Champion
+  QC load) balloons the way a once-daily sweep over a large index would. An OS-level
+  advisory lock guards against two overlapping runs regardless.
+
+### Changed
+- A warning's text may now carry a trailing `(guidance: <url>)` suffix (Champion's own
+  per-condition guidance link) - `warnings` stays `string[]`; the admin UI renders that
+  suffix as a separate clickable link next to the warning badge, since the existing
+  tooltip (a native `title` attribute) can't render a link at all.
+
+### Fixed
+- Champion QC was silently never executing at all: `requests.post(..., allow_redirects=True)`
+  (the default) demotes a 301/302/303 retry to GET, dropping the POST body - and
+  Champion's own `w3id.org/FAIR-Champion/...` PIDs currently 302-redirect, landing on a
+  GET route that still returns 200 with valid (but wrong-shaped) JSON, so nothing ever
+  raised. Caught by sanity-checking a known-bad example against the live service rather
+  than trusting a suspiciously clean first audit result (0 rejected, 0 warned, 114
+  passed). Fixed by following redirects manually, re-POSTing at every hop.
+- A Champion condition's `guidances[i]` is a list of `[url, text]` pairs, not a bare
+  pair itself - fixed the warning text to iterate every pair instead of misreading the
+  first pair's two elements as one malformed guidance URL.
+
 ## [0.7.0] - 2026-11-21
 
 ### Added

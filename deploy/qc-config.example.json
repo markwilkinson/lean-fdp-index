@@ -1,0 +1,27 @@
+{
+  "algorithm_endpoint": "https://w3id.org/FAIR-Champion/assess/algorithm/d/16F0HtG88qvXWM5TYza5PegpfQn_b_dr4lEeUTxEgbs8",
+  "landing_page": "https://tools.ostrails.eu/champion/algorithms/d/16F0HtG88qvXWM5TYza5PegpfQn_b_dr4lEeUTxEgbs8",
+  "conditions": [
+    {
+      "ref": "C0",
+      "severity": "mandatory",
+      "types": [
+        "default"
+      ]
+    },
+    {
+      "ref": "C1",
+      "severity": "mandatory",
+      "types": [
+        "default"
+      ]
+    },
+    {
+      "ref": "C2",
+      "severity": "warn",
+      "types": [
+        "http://www.w3.org/ns/dcat#DataService"
+      ]
+    }
+  ]
+}

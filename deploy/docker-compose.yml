@@ -27,11 +27,12 @@ services:
     # addressed by this deployment).
 
   index:
-    build:
-      context: ..
-      dockerfile: Dockerfile
-      args:
-        LEAN_FDP_INDEX_VERSION: ${LEAN_FDP_INDEX_VERSION:-0.0.0}
+    # build:
+    #   context: ..
+    #   dockerfile: Dockerfile
+    #   args:
+    #     LEAN_FDP_INDEX_VERSION: ${LEAN_FDP_INDEX_VERSION:-0.0.0}
+    image: markw/lean-fdp-index:0.8.0
     restart: always
     depends_on:
       - virtuoso
